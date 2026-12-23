@@ -56,3 +56,8 @@ rest. Only PGP end-to-end encrypted messages are unreadable to Cloudflare.
   needed to email anyone.
 - 25 MiB per message.
 - Cloudflare replaces `Message-ID` on sent mail.
+
+## Without Cloudflare for receiving
+
+See `install/relay/`: a small VPS of your own accepts mail and passes it to your
+server through WireGuard. Sending through Cloudflare still works with it.
