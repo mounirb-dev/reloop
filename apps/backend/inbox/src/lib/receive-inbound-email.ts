@@ -1,11 +1,13 @@
 import { BusEvent, bus } from "@reloop/bus";
 import { db } from "@reloop/db/client";
+import { findMailboxPublicKey, sealBody, sealRaw } from "@reloop/db/pgp-seal";
 import {
 	emailThread,
 	inboundAttachment,
 	inboundEmail,
 	mailbox,
 } from "@reloop/db/schema";
+import { ENCRYPTED_PREVIEW, isPgpMessage } from "@reloop/pgp";
 import { and, eq } from "drizzle-orm";
 import { createError, log as evlog } from "evlog";
 import { broadcastToOrg } from "../rooms/inbox.rooms";
@@ -132,9 +134,24 @@ export async function receiveInboundEmailController(rawMessage: string) {
 			});
 		}
 
+		// PGP/MIME (RFC 3156): the message travels as an attachment. Promote it
+		// to the body so the client can decrypt it.
+		const contentType = parsed.headers?.get("content-type") as
+			| { value?: string }
+			| undefined;
+		const pgpPart =
+			contentType?.value === "multipart/encrypted"
+				? parsed.attachments?.find((att) =>
+						isPgpMessage(att.content.toString("utf8")),
+					)
+				: undefined;
+		const attachments = pgpPart ? [] : (parsed.attachments ?? []);
+
 		const subject = parsed.subject || "";
-		const textBody = parsed.text || "";
-		const htmlBody = (parsed.html as string) || "";
+		const textBody = pgpPart
+			? pgpPart.content.toString("utf8")
+			: parsed.text || "";
+		const htmlBody = pgpPart ? "" : (parsed.html as string) || "";
 		const snippet =
 			textBody.substring(0, 300).replace(/\s+/g, " ").trim() || undefined;
 
@@ -201,6 +218,16 @@ export async function receiveInboundEmailController(rawMessage: string) {
 			}
 		}
 
+		// Encryption at rest: with a key on the mailbox, nothing readable from
+		// the body or the raw MIME is persisted.
+		const publicKey = await findMailboxPublicKey(mailboxRecord.email);
+		const sealed = publicKey
+			? await sealBody(publicKey, { text: textBody, html: htmlBody })
+			: null;
+		const storedText = sealed ? sealed.text : textBody;
+		const storedSnippet =
+			sealed || isPgpMessage(textBody) ? ENCRYPTED_PREVIEW : snippet;
+
 		const inserted = await db
 			.insert(inboundEmail)
 			.values({
@@ -213,10 +240,12 @@ export async function receiveInboundEmailController(rawMessage: string) {
 				bccEmails: bccEmails.length > 0 ? bccEmails : undefined,
 				replyTo,
 				subject,
-				textBody,
-				htmlBody,
-				snippet,
-				rawMessage,
+				textBody: storedText,
+				htmlBody: sealed ? null : htmlBody,
+				snippet: storedSnippet,
+				rawMessage: publicKey
+					? await sealRaw(publicKey, rawMessage)
+					: rawMessage,
 				size,
 				status: isSpam ? "spam" : "received",
 				isSpam,
@@ -240,16 +269,18 @@ export async function receiveInboundEmailController(rawMessage: string) {
 			});
 		}
 
-		if (parsed.attachments && parsed.attachments.length > 0) {
-			const attachmentRecords = parsed.attachments.map((att) => ({
+		if (attachments.length > 0) {
+			const attachmentRecords = attachments.map((att) => ({
 				inboundEmailId: insertedId,
-				filename: att.filename || "unnamed",
+				filename: publicKey
+					? "encrypted-attachment"
+					: att.filename || "unnamed",
 				contentType: att.contentType || "application/octet-stream",
 				size: att.size || 0,
 				storagePath: "", // TODO: Upload via be-upload service and store path
 				contentDisposition: (att.contentDisposition as string) || "attachment",
 				contentId: att.contentId || undefined,
-				checksum: att.checksum || undefined,
+				checksum: publicKey ? undefined : att.checksum || undefined,
 			}));
 
 			await db.insert(inboundAttachment).values(attachmentRecords);
@@ -268,7 +299,7 @@ export async function receiveInboundEmailController(rawMessage: string) {
 			toEmails,
 			ccEmails,
 			subject,
-			textBody,
+			textBody: storedText,
 			messageId,
 			inReplyTo,
 			references,
@@ -295,7 +326,7 @@ export async function receiveInboundEmailController(rawMessage: string) {
 			ccEmails: ccEmails.length > 0 ? ccEmails : undefined,
 			subject,
 			threadId: threadResult.threadId,
-			hasAttachments: (parsed.attachments?.length || 0) > 0,
+			hasAttachments: attachments.length > 0,
 			isSpam,
 		});
 
@@ -340,18 +371,20 @@ export async function receiveInboundEmailController(rawMessage: string) {
 		}
 
 		log.info(
-			`[INBOX] Successfully saved email for ${recipientEmail} with id ${insertedId} (thread: ${threadResult.threadId}, new: ${threadResult.isNew}, attachments: ${parsed.attachments?.length || 0}, spam: ${isSpam})`,
+			`[INBOX] Successfully saved email for ${recipientEmail} with id ${insertedId} (thread: ${threadResult.threadId}, new: ${threadResult.isNew}, attachments: ${attachments.length}, spam: ${isSpam})`,
 		);
 
 		// Tester addresses are plus-aliases of a real mailbox, so they land
 		// here even when the tools NATS subscriber missed the inbound event.
-		void maybeForwardToDeliverabilityTester(rawMessage, [
-			...toEmails,
-			...ccEmails,
-			normalizedRecipient,
-		]).catch((forwardErr) => {
-			log.warn(`[INBOX] Deliverability tester forward failed: ${forwardErr}`);
-		});
+		if (!publicKey) {
+			void maybeForwardToDeliverabilityTester(rawMessage, [
+				...toEmails,
+				...ccEmails,
+				normalizedRecipient,
+			]).catch((forwardErr) => {
+				log.warn(`[INBOX] Deliverability tester forward failed: ${forwardErr}`);
+			});
+		}
 
 		return { success: true, id: insertedId, threadId: threadResult.threadId };
 	} catch (err) {

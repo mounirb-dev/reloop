@@ -7,6 +7,7 @@ import { AddAgentAddressModal } from "#/features/agent-inbox/components/add-agen
 import { useAgentInbox } from "#/features/agent-inbox/components/agent-inbox-provider";
 import { InboxTopNavbar } from "#/features/agent-inbox/components/layout/inbox-top-navbar";
 import { MailboxRail } from "#/features/agent-inbox/components/mailbox-rail/mailbox-rail";
+import { PgpGate } from "#/features/agent-inbox/components/pgp/pgp-gate";
 import { InboxSidebar } from "#/features/agent-inbox/components/sidebar/inbox-sidebar";
 import { DeleteAgentMailboxModal } from "#/features/agent-inbox/modals/delete-agent-mailbox-modal";
 import type { AgentMailbox } from "#/features/agent-inbox/types";
@@ -46,17 +47,19 @@ export const AgentInboxLayoutWrapper = ({
 				atInboxCap={atInboxCap}
 				onAddMailbox={handleAddMailbox}
 			/>
-			<InboxSidebar mailbox={mailbox} folder={folder} />
-			<div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-				<InboxTopNavbar
-					mailbox={mailbox}
-					onAddMailbox={handleAddMailbox}
-					atInboxCap={atInboxCap}
-				/>
-				<div className="relative z-[5] flex min-h-0 min-w-0 flex-1 overflow-hidden">
-					{children}
+			<PgpGate key={mailbox.id} mailbox={mailbox}>
+				<InboxSidebar mailbox={mailbox} folder={folder} />
+				<div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+					<InboxTopNavbar
+						mailbox={mailbox}
+						onAddMailbox={handleAddMailbox}
+						atInboxCap={atInboxCap}
+					/>
+					<div className="relative z-[5] flex min-h-0 min-w-0 flex-1 overflow-hidden">
+						{children}
+					</div>
 				</div>
-			</div>
+			</PgpGate>
 
 			<AddAgentAddressModal
 				isOpen={isAddOpen}

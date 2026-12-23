@@ -3,6 +3,7 @@ import { IdempotentReplayError, MailErrors } from "@reloop/be-mail/lib/errors";
 import type { MailModel } from "@reloop/be-mail/model/mail.model";
 import { sourceFromTags } from "@reloop/db";
 import { db } from "@reloop/db/client";
+import { findMailboxPublicKey, sealBody } from "@reloop/db/pgp-seal";
 import { emailLog } from "@reloop/db/schema";
 import { and, eq } from "drizzle-orm";
 
@@ -57,6 +58,12 @@ export async function createEmailLog_step4({
 	idempotencyKey?: string;
 }) {
 	const key = idempotencyKey?.trim().slice(0, 500) || undefined;
+	// The copy we keep is encrypted to the sending mailbox. The message itself
+	// is sent as the caller gave it.
+	const publicKey = await findMailboxPublicKey(body.from);
+	const stored = publicKey
+		? await sealBody(publicKey, { text: body.text, html: body.html })
+		: { text: body.text, html: body.html };
 	async function insertLog() {
 		const [record] = await db
 			.insert(emailLog)
@@ -64,36 +71,36 @@ export async function createEmailLog_step4({
 				messageId: `msg_${Date.now()}_${Math.random().toString(36).slice(2)}`,
 				idempotencyKey: key,
 				organizationId,
-			domainId: domainId,
-			userId: resolveLogUserId(userId),
-			apikeyId,
-			fromEmail: parseFromEmail(body.from),
-			fromName: parseFromName(body.from),
-			toEmails: Array.isArray(body.to) ? body.to : [body.to],
-			ccEmails: body.cc
-				? Array.isArray(body.cc)
-					? body.cc
-					: [body.cc]
-				: undefined,
-			bccEmails: body.bcc
-				? Array.isArray(body.bcc)
-					? body.bcc
-					: [body.bcc]
-				: undefined,
-			replyTo: Array.isArray(body.reply_to)
-				? body.reply_to.join(", ")
-				: body.reply_to,
-			subject: body.subject,
-			textBody: body.text,
-			htmlBody: body.html,
-			attachments: serializeSendAttachments(body.attachments),
-			status: "pending",
-			provider: smtpProviderId ? `smtp:${smtpProviderId}` : "kumomta",
-			source: sourceFromTags(body.tags),
-			tags: body.tags ?? [],
-			size: (body.text?.length || 0) + (body.html?.length || 0),
-		})
-		.returning({ id: emailLog.id });
+				domainId: domainId,
+				userId: resolveLogUserId(userId),
+				apikeyId,
+				fromEmail: parseFromEmail(body.from),
+				fromName: parseFromName(body.from),
+				toEmails: Array.isArray(body.to) ? body.to : [body.to],
+				ccEmails: body.cc
+					? Array.isArray(body.cc)
+						? body.cc
+						: [body.cc]
+					: undefined,
+				bccEmails: body.bcc
+					? Array.isArray(body.bcc)
+						? body.bcc
+						: [body.bcc]
+					: undefined,
+				replyTo: Array.isArray(body.reply_to)
+					? body.reply_to.join(", ")
+					: body.reply_to,
+				subject: body.subject,
+				textBody: stored.text,
+				htmlBody: stored.html,
+				attachments: serializeSendAttachments(body.attachments),
+				status: "pending",
+				provider: smtpProviderId ? `smtp:${smtpProviderId}` : "kumomta",
+				source: sourceFromTags(body.tags),
+				tags: body.tags ?? [],
+				size: (body.text?.length || 0) + (body.html?.length || 0),
+			})
+			.returning({ id: emailLog.id });
 		return record;
 	}
 	let logRecord: { id: string } | undefined;

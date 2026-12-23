@@ -39,6 +39,7 @@
 		"redis": "catalog:db",
 		"zod": "catalog:ui",
 		"@reloop/db": "workspace:*",
+		"@reloop/pgp": "workspace:*",
 		"@reloop/dns": "workspace:*",
 		"@reloop/cache": "workspace:*",
 		"@reloop/auth": "workspace:*",

@@ -20,6 +20,7 @@ import { landingRoute } from "./routes/landing/landing.route";
 import { mailboxRoutes } from "./routes/mailbox/mailbox.routes";
 import { messagesRoutes } from "./routes/messages/messages.routes";
 import { notesRoutes } from "./routes/notes/notes.routes";
+import { pgpRoutes } from "./routes/pgp/pgp.routes";
 import { threadsRoutes } from "./routes/threads/threads.routes";
 import { webhooksRoutes } from "./routes/webhooks/webhooks.routes";
 import { inboxWsRoute } from "./routes/ws/inbox.ws";
@@ -100,6 +101,7 @@ const inboxService = new Elysia({
 	.use(labelsRoutes)
 	.use(notesRoutes)
 	.use(draftsRoutes)
+	.use(pgpRoutes)
 	.use(aiRoutes)
 	.use(inboxWsRoute)
 	.use(pendingOutboundCron)

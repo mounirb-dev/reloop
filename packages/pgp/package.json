@@ -1,0 +1,22 @@
+{
+	"name": "@reloop/pgp",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts"
+	},
+	"scripts": {
+		"test": "bun test test/",
+		"typecheck": "tsc --noEmit"
+	},
+	"dependencies": {
+		"openpgp": "6.3.3",
+		"postal-mime": "^4.3.0"
+	},
+	"devDependencies": {
+		"@reloop/tsconfig": "workspace:*",
+		"@types/bun": "catalog:backend",
+		"typescript": "catalog:"
+	}
+}

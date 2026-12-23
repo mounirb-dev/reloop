@@ -1,3 +1,4 @@
+import { previewText } from "@reloop/pgp";
 import { useQueryClient } from "@tanstack/react-query";
 import { parseAsString, useQueryState } from "nuqs";
 import {
@@ -12,6 +13,7 @@ import {
 } from "react";
 import { toast } from "sonner";
 import { apiFetch } from "#/features/agent-inbox/lib/api-fetch";
+import { openDraft, sealDraft } from "#/features/agent-inbox/lib/pgp-session";
 import { useMailboxId } from "#/features/agent-inbox/lib/use-mailbox-id";
 import { useSWR } from "#/features/agent-inbox/lib/use-swr-compat";
 import {
@@ -79,10 +81,7 @@ function buildOptimisticOutboundThread(input: {
 		messageId: input.pendingId,
 		from: normalizeFrom(input.fromEmail, input.fromName),
 		subject: input.subject || "(No Subject)",
-		preview: previewSource
-			? previewSource.substring(0, 120) +
-				(previewSource.length > 120 ? "..." : "")
-			: "",
+		preview: previewText(previewSource, 120),
 		bodyText: input.text || "",
 		bodyHtml: input.html,
 		receivedAt: now,
@@ -302,12 +301,7 @@ const mapMessageToThread = (msg: BackendMessage): InboundThread => {
 		messageId: msg.id,
 		from: normalizeFrom(msg.fromEmail, msg.fromName),
 		subject: msg.subject || "(No Subject)",
-		preview:
-			msg.snippet ||
-			(msg.textBody
-				? msg.textBody.substring(0, 120) +
-					(msg.textBody.length > 120 ? "..." : "")
-				: ""),
+		preview: msg.snippet || previewText(msg.textBody || "", 120),
 		bodyText: msg.textBody || "",
 		bodyHtml: msg.htmlBody || undefined,
 		receivedAt,
@@ -716,10 +710,7 @@ export const AgentInboxProvider = ({ children }: { children: ReactNode }) => {
 							messageId: msg.id,
 							from: normalizeFrom(msg.fromEmail, msg.fromName),
 							subject: msg.subject || "(No Subject)",
-							preview: msg.textBody
-								? msg.textBody.substring(0, 120) +
-									(msg.textBody.length > 120 ? "..." : "")
-								: "",
+							preview: msg.textBody ? previewText(msg.textBody, 120) : "",
 							bodyText: msg.textBody || "",
 							bodyHtml: msg.htmlBody || undefined,
 							receivedAt,
@@ -1062,7 +1053,9 @@ export const AgentInboxProvider = ({ children }: { children: ReactNode }) => {
 							);
 							const subject =
 								sentMsg?.subject || inMsg?.subject || "(No Subject)";
-							const preview = sentMsg?.textBody || inMsg?.snippet || "";
+							const preview = previewText(
+								sentMsg?.textBody || inMsg?.snippet || "",
+							);
 							const date = sentMsg?.createdAt || inMsg?.date || new Date();
 
 							const isoDate =
@@ -1517,6 +1510,7 @@ export const AgentInboxProvider = ({ children }: { children: ReactNode }) => {
 
 	const saveDraft = useCallback(
 		async (input: SaveComposeDraftInput) => {
+			const sealed = await sealDraft(input.mailboxId, input);
 			const body = {
 				mailboxId: input.mailboxId,
 				kind: input.kind,
@@ -1526,8 +1520,8 @@ export const AgentInboxProvider = ({ children }: { children: ReactNode }) => {
 				cc: input.cc,
 				bcc: input.bcc,
 				subject: input.subject,
-				html: input.html,
-				text: input.text,
+				html: sealed.html,
+				text: sealed.text,
 				attachments: input.attachments,
 			};
 			if (input.id) {
@@ -1557,7 +1551,8 @@ export const AgentInboxProvider = ({ children }: { children: ReactNode }) => {
 	const getDraft = useCallback(async (id: string) => {
 		const res = await apiFetch(`/api/inbox/v1/drafts/${id}`);
 		if (!res.ok) return null;
-		return parseComposeDraft(await res.json());
+		const draft = parseComposeDraft(await res.json());
+		return draft ? openDraft(draft) : null;
 	}, []);
 
 	const deleteDraft = useCallback(
@@ -1581,7 +1576,9 @@ export const AgentInboxProvider = ({ children }: { children: ReactNode }) => {
 			if (filters?.kind) params.set("kind", filters.kind);
 			const res = await apiFetch(`/api/inbox/v1/drafts?${params.toString()}`);
 			if (!res.ok) return [];
-			return parseComposeDraftsList(await res.json());
+			return Promise.all(
+				parseComposeDraftsList(await res.json()).map(openDraft),
+			);
 		},
 		[],
 	);

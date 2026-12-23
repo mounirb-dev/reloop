@@ -1,6 +1,7 @@
 import type { MailModel } from "@reloop/be-mail/model/mail.model";
 import { db } from "@reloop/db/client";
 import * as schema from "@reloop/db/schema";
+import { isPgpMessage } from "@reloop/pgp";
 import { and, eq } from "drizzle-orm";
 import { createError } from "evlog";
 import { useLogger } from "evlog/elysia";
@@ -42,6 +43,15 @@ export async function resendEmailController({
 			message: "Email log not found",
 			why: `No email with ID "${emailId}" was found in your organization.`,
 			fix: "Check the email ID and ensure it belongs to your active organization.",
+		});
+	}
+
+	if (isPgpMessage(emailLogEntry.textBody)) {
+		throw createError({
+			status: 409,
+			message: "Encrypted email cannot be resent",
+			why: "The stored copy is encrypted and the server cannot read it.",
+			fix: "Compose the message again from the inbox.",
 		});
 	}
 

@@ -24,7 +24,11 @@ import {
 } from "react";
 import { useDropzone } from "react-dropzone";
 import { Controller, useForm } from "react-hook-form";
-import { apiFetch } from "#/features/agent-inbox/lib/api-fetch";
+import {
+	apiFetch,
+	isEncryptedMailbox,
+} from "#/features/agent-inbox/lib/api-fetch";
+import { sealOutgoing } from "#/features/agent-inbox/lib/pgp-session";
 import { ActionKbd } from "#/features/dashboard/keyboard-shortcuts-reveal";
 import { extractBareEmail, formatRecipient } from "../../lib/email-address";
 import { plainToHtml } from "../../lib/plain-to-html";
@@ -437,6 +441,10 @@ export const ComposeModal = ({
 	]);
 
 	const uploadFile = useCallback(async (file: File) => {
+		if (isEncryptedMailbox()) {
+			toast.error("Attachments cannot be encrypted yet");
+			return;
+		}
 		const tempId = Math.random().toString();
 		setAttachments((prev) => [
 			...prev,
@@ -566,13 +574,20 @@ export const ComposeModal = ({
 
 		setIsSending(true);
 		try {
+			const sealed = await sealOutgoing({
+				mailboxId: mailbox.id,
+				recipients: [...data.to, ...data.cc, ...data.bcc],
+				text: exported.text || textBody,
+				html: exported.html || htmlBody,
+				hasAttachments: attachments.length > 0,
+			});
 			const undoSeconds = scheduleAt ? SCHEDULE_UNDO_SECONDS : 3;
 			const result = await sendMessage({
 				mailboxId: mailbox.id,
 				to: data.to,
 				subject: data.subject || "(No Subject)",
-				text: exported.text || textBody,
-				html: exported.html || htmlBody,
+				text: sealed.text,
+				html: sealed.html,
 				cc: data.cc.length > 0 ? data.cc : undefined,
 				bcc: data.bcc.length > 0 ? data.bcc : undefined,
 				attachments: toSendAttachments(attachments),

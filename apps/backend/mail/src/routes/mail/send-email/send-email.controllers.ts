@@ -17,7 +17,9 @@ import { BusEvent, bus } from "@reloop/bus";
 import { db } from "@reloop/db/client";
 import { checkDomainAgeDailyCap } from "@reloop/db/domain-age-cap";
 import { scoreOutboundAbuse } from "@reloop/db/outbound-abuse";
+import { findMailboxPublicKey } from "@reloop/db/pgp-seal";
 import { emailLog, emailThread, threadMessage } from "@reloop/db/schema";
+import { ENCRYPTED_PREVIEW, previewText } from "@reloop/pgp";
 import { and, eq, sql } from "drizzle-orm";
 import { log } from "evlog";
 import { useLogger } from "evlog/elysia";
@@ -327,8 +329,8 @@ export async function sendEmailController({
 			registeredAt: currentDomain.registeredAt,
 			dailyCapOverride:
 				"dailyCapOverride" in currentDomain
-					? (currentDomain as { dailyCapOverride?: number | null })
-							.dailyCapOverride ?? null
+					? ((currentDomain as { dailyCapOverride?: number | null })
+							.dailyCapOverride ?? null)
 					: null,
 		},
 		recipientCount,
@@ -541,7 +543,9 @@ async function sendReservedEmail({
 			});
 
 			if (thread && thread.organizationId === organizationId) {
-				const preview = (body.text || body.subject || "").substring(0, 200);
+				const preview = (await findMailboxPublicKey(body.from))
+					? ENCRYPTED_PREVIEW
+					: previewText(body.text || body.subject || "");
 				const fromName = parseFromName(body.from);
 
 				await db.insert(threadMessage).values({

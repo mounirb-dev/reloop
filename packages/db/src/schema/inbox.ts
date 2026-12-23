@@ -70,6 +70,37 @@ export const mailbox = pgTable(
 	],
 );
 
+// ─── mailbox_pgp_key ─────────────────────────────────────────────────
+// Presence of a row turns on encryption at rest for the mailbox. The private
+// key is stored passphrase-protected; the passphrase never reaches the server.
+
+export const mailboxPgpKey = pgTable("mailbox_pgp_key", {
+	mailboxId: text("mailbox_id")
+		.primaryKey()
+		.references(() => mailbox.id, { onDelete: "cascade" }),
+	publicKey: text("public_key").notNull(),
+	encryptedPrivateKey: text("encrypted_private_key").notNull(),
+	fingerprint: varchar("fingerprint", { length: 64 }).notNull(),
+	createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+// ─── pgp_contact_key ─────────────────────────────────────────────────
+// Public keys of correspondents outside this server, added by the organization.
+
+export const pgpContactKey = pgTable(
+	"pgp_contact_key",
+	{
+		organizationId: text("organization_id")
+			.notNull()
+			.references(() => organization.id, { onDelete: "cascade" }),
+		email: varchar("email", { length: 255 }).notNull(),
+		publicKey: text("public_key").notNull(),
+		fingerprint: varchar("fingerprint", { length: 64 }).notNull(),
+		createdAt: timestamp("created_at").notNull().defaultNow(),
+	},
+	(table) => [primaryKey({ columns: [table.organizationId, table.email] })],
+);
+
 // ─── inbound_email ───────────────────────────────────────────────────
 
 export const inboundEmail = pgTable(
@@ -248,6 +279,8 @@ export const inboxMailboxSelectionRelations = relations(
 export const inboxTables = {
 	inboxMailboxSelection,
 	mailbox,
+	mailboxPgpKey,
+	pgpContactKey,
 	inboundEmail,
 	inboundAttachment,
 } as const;

@@ -1,4 +1,5 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { openDraft } from "#/features/agent-inbox/lib/pgp-session";
 import { useSWR } from "#/features/agent-inbox/lib/use-swr-compat";
 import type { ComposeDraft } from "#/features/agent-inbox/types";
 import { parseComposeDraftsList } from "#/features/agent-inbox/utils/parse-compose-drafts";
@@ -21,7 +22,17 @@ export function useComposeDrafts(mailboxId: string | undefined): {
 		revalidateOnFocus: true,
 	});
 
-	const drafts = useMemo(() => parseComposeDraftsList(data), [data]);
+	const stored = useMemo(() => parseComposeDraftsList(data), [data]);
+	const [drafts, setDrafts] = useState<ComposeDraft[]>([]);
+	useEffect(() => {
+		let stale = false;
+		void Promise.all(stored.map(openDraft)).then((opened) => {
+			if (!stale) setDrafts(opened);
+		});
+		return () => {
+			stale = true;
+		};
+	}, [stored]);
 
 	return {
 		drafts,

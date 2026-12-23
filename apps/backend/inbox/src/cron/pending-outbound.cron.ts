@@ -85,6 +85,11 @@ async function claimDuePending(limit = 50): Promise<ClaimedPending[]> {
 	}));
 }
 
+/** A finished row has no use for the message content. */
+function scrubPayload({ to, subject, threadId, userId }: PendingPayload) {
+	return { to, subject, threadId, userId };
+}
+
 /**
  * Flush due pending outbound emails (scheduled sends + undo window).
  * Runs every 15 seconds.
@@ -141,6 +146,7 @@ export const pendingOutboundCron = cron({
 						.update(pendingOutboundEmail)
 						.set({
 							status: "sent",
+							payload: scrubPayload(row.payload),
 							mailMessageId: result.messageId ?? result.id ?? null,
 							error: null,
 						})
@@ -156,6 +162,7 @@ export const pendingOutboundCron = cron({
 						.update(pendingOutboundEmail)
 						.set({
 							status: "failed",
+							payload: scrubPayload(row.payload),
 							error: message,
 						})
 						.where(eq(pendingOutboundEmail.id, row.id));

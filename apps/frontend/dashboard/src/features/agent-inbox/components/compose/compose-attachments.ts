@@ -1,4 +1,7 @@
-import { apiFetch } from "#/features/agent-inbox/lib/api-fetch";
+import {
+	apiFetch,
+	isEncryptedMailbox,
+} from "#/features/agent-inbox/lib/api-fetch";
 
 export type ComposeAttachment = {
 	id: string;
@@ -25,6 +28,9 @@ export async function uploadComposeFile(file: File): Promise<{
 }> {
 	const formData = new FormData();
 	formData.append("file", file);
+	if (isEncryptedMailbox()) {
+		throw new Error("Attachments cannot be encrypted yet");
+	}
 	const res = await apiFetch("/api/upload/v1/upload", {
 		method: "POST",
 		body: formData,

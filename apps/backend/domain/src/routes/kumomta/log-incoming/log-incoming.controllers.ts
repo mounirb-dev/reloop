@@ -4,6 +4,7 @@ import { db } from "@reloop/db/client";
 import { checkDomainAgeDailyCap } from "@reloop/db/domain-age-cap";
 import { ensureSendingDomainVerified } from "@reloop/db/ensure-sending-domain-verified";
 import { scoreOutboundAbuse } from "@reloop/db/outbound-abuse";
+import { findMailboxPublicKey, sealBody, sealRaw } from "@reloop/db/pgp-seal";
 import {
 	type CreditReservation,
 	refundSendCredits,
@@ -300,6 +301,15 @@ export async function logIncomingController({
 	}
 	const reservation: CreditReservation | undefined = decision.reservation;
 
+	const publicKey = await findMailboxPublicKey(body.fromEmail);
+	const stored = publicKey
+		? await sealBody(publicKey, { text: textBody, html: htmlBody })
+		: { text: textBody, html: htmlBody };
+	const storedRaw =
+		publicKey && body.rawMessage
+			? await sealRaw(publicKey, body.rawMessage)
+			: body.rawMessage || null;
+
 	let inserted: { id: string }[] | undefined;
 	try {
 		inserted = await db
@@ -317,9 +327,9 @@ export async function logIncomingController({
 				fromEmail: body.fromEmail,
 				toEmails,
 				subject: subject,
-				textBody: textBody,
-				htmlBody: htmlBody,
-				rawMessage: body.rawMessage || null,
+				textBody: stored.text,
+				htmlBody: stored.html,
+				rawMessage: storedRaw,
 				status: "pending",
 				size: body.size || 0,
 				provider: domainRecord.smtpProviderId

@@ -6,6 +6,7 @@ import {
 	mailbox,
 	threadMessage,
 } from "@reloop/db/schema";
+import { previewText } from "@reloop/pgp";
 import { and, eq, or, sql } from "drizzle-orm";
 import { createError, log as evlog } from "evlog";
 
@@ -80,7 +81,7 @@ export async function correlateInboundThread({
 	references: string[];
 	receivedAt: Date;
 }) {
-	const preview = textBody.substring(0, 200);
+	const preview = previewText(textBody);
 
 	// ─── Try to find an existing thread ──────────────────────────────
 	let existingThreadId: string | null = null;
@@ -261,7 +262,7 @@ export async function appendOutboundToThread({
 	inReplyTo?: string;
 	sentAt: Date;
 }) {
-	const preview = textBody.substring(0, 200);
+	const preview = previewText(textBody);
 
 	// Verify thread exists and belongs to the same org
 	const thread = await db.query.emailThread.findFirst({
@@ -364,7 +365,7 @@ export async function ensureOutboundThreadForEmailLog({
 		resolvedMailboxId = mbx?.id ?? null;
 	}
 
-	const preview = (logRow.textBody || logRow.subject || "").substring(0, 200);
+	const preview = previewText(logRow.textBody || logRow.subject || "");
 	const messageAt = logRow.sentAt ?? logRow.createdAt ?? new Date();
 	const participants = uniqueParticipants(
 		[logRow.fromEmail],

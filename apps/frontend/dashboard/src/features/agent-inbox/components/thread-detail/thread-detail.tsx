@@ -14,7 +14,10 @@ import {
 } from "react";
 import { useHotkeys } from "react-hotkeys-hook";
 import { LoadingDot } from "#/features/agent-inbox/components/shared/loading-dot";
+import { useOpenedMessages } from "#/features/agent-inbox/hooks/use-opened-messages";
+import { isEncryptedMailbox } from "#/features/agent-inbox/lib/api-fetch";
 import { extractBareEmail } from "#/features/agent-inbox/lib/email-address";
+import { sealOutgoing } from "#/features/agent-inbox/lib/pgp-session";
 import { useSWR } from "#/features/agent-inbox/lib/use-swr-compat";
 import { buildDisplayMessages } from "#/features/agent-inbox/utils/build-display-messages";
 import type {
@@ -87,6 +90,10 @@ const translateText = async (
 	text: string,
 	targetLang: string,
 ): Promise<string> => {
+	// Translation sends the text to Google.
+	if (isEncryptedMailbox()) {
+		throw new Error("Translation is off for encrypted mailboxes");
+	}
 	const translate = async (chunk: string) => {
 		const res = await fetch(
 			`https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${targetLang}&dt=t&q=${encodeURIComponent(chunk)}`,
@@ -154,6 +161,7 @@ export const ThreadDetail = ({
 		sendReply,
 		sendReplyAll,
 		sendForward,
+		sendMessage,
 		refresh,
 		findDraft,
 		getDraft,
@@ -345,7 +353,7 @@ export const ThreadDetail = ({
 		);
 	}, [inboxThreads, thread]);
 
-	const displayMessages = useMemo(
+	const storedMessages = useMemo(
 		() =>
 			buildDisplayMessages({
 				thread,
@@ -366,6 +374,7 @@ export const ThreadDetail = ({
 			siblingOutbounds,
 		],
 	);
+	const displayMessages = useOpenedMessages(mailbox?.id, storedMessages);
 
 	useEffect(() => {
 		if (!composeParam || !thread) return;
@@ -785,24 +794,26 @@ export const ThreadDetail = ({
 				? thread.threadId || thread.id
 				: undefined;
 
-		const send =
-			replyMode === "replyAll"
-				? sendReplyAll(
-						sendId,
-						body,
-						payload.html,
-						payload.attachments,
-						recipients,
-						conversationId,
-					)
-				: sendReply(
-						sendId,
-						body,
-						payload.html,
-						payload.attachments,
-						recipients,
-						conversationId,
-					);
+		const dispatch = replyMode === "replyAll" ? sendReplyAll : sendReply;
+		const send = sealOutgoing({
+			mailboxId: mailbox?.id ?? "",
+			recipients: [...toList, ...(payload.cc ?? []), ...(payload.bcc ?? [])],
+			text: body,
+			html: payload.html,
+			hasAttachments: !!payload.attachments?.length,
+		}).then((sealed) =>
+			dispatch(
+				sendId,
+				sealed.text,
+				sealed.html,
+				payload.attachments,
+				// An explicit cc stops reply-all adding people we did not encrypt to.
+				isEncryptedMailbox()
+					? { ...recipients, cc: payload.cc ?? [] }
+					: recipients,
+				conversationId,
+			),
+		);
 
 		toast.promise(send, {
 			loading: "Sending reply...",
@@ -996,12 +1007,38 @@ export const ThreadDetail = ({
 		const toList = data.to;
 		const ccList = data.cc;
 
-		const fwdPromise = sendForward(messageId, toList, {
-			text: data.text.trim() || undefined,
-			html: data.html || undefined,
-			cc: ccList.length ? ccList : undefined,
-			attachments: data.attachments,
-		});
+		// The server builds forwards from its stored copy, which it cannot read
+		// for an encrypted mailbox, so those are composed here instead.
+		const source = forwardSourceMsg;
+		const fwdPromise = isEncryptedMailbox()
+			? sealOutgoing({
+					mailboxId: mailbox?.id ?? "",
+					recipients: [...toList, ...ccList],
+					text: [
+						data.text.trim(),
+						"",
+						"---------- Forwarded message ----------",
+						`From: ${forwardOriginalFrom}`,
+						`Subject: ${source?.subject || thread.subject}`,
+						"",
+						source?.email?.textBody || "",
+					].join("\n"),
+					hasAttachments: !!data.attachments?.length,
+				}).then(async (sealed) => {
+					await sendMessage({
+						mailboxId: mailbox?.id ?? "",
+						to: toList,
+						cc: ccList.length ? ccList : undefined,
+						subject: forwardSubject(thread.subject),
+						...sealed,
+					});
+				})
+			: sendForward(messageId, toList, {
+					text: data.text.trim() || undefined,
+					html: data.html || undefined,
+					cc: ccList.length ? ccList : undefined,
+					attachments: data.attachments,
+				});
 
 		const draftToDelete = forwardDraftId;
 		toast.promise(fwdPromise, {

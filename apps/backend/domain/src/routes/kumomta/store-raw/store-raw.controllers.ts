@@ -1,4 +1,5 @@
 import { db } from "@reloop/db/client";
+import { findMailboxPublicKey, sealRaw } from "@reloop/db/pgp-seal";
 import { emailLog } from "@reloop/db/schema";
 import { and, eq } from "drizzle-orm";
 import { createError } from "evlog";
@@ -28,10 +29,21 @@ export async function storeRawController({
 		});
 	}
 
+	const existing = await db.query.emailLog.findFirst({
+		where: and(
+			eq(emailLog.id, emailLogId),
+			eq(emailLog.organizationId, organizationId),
+		),
+		columns: { fromEmail: true },
+	});
+	const publicKey = existing
+		? await findMailboxPublicKey(existing.fromEmail)
+		: null;
+
 	const updated = await db
 		.update(emailLog)
 		.set({
-			rawMessage,
+			rawMessage: publicKey ? await sealRaw(publicKey, rawMessage) : rawMessage,
 			size: rawMessage.length,
 			updatedAt: new Date(),
 		})

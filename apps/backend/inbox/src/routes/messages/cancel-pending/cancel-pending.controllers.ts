@@ -37,7 +37,10 @@ export async function cancelPendingController(
 
 	const [updated] = await db
 		.update(pendingOutboundEmail)
-		.set({ status: "cancelled" })
+		.set({
+			status: "cancelled",
+			payload: { to: existing.payload.to, subject: existing.payload.subject },
+		})
 		.where(eq(pendingOutboundEmail.id, id))
 		.returning();
 

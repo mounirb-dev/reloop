@@ -4,6 +4,7 @@
 	"exports": {
 		".": "./src/index.ts",
 		"./client": "./src/client.ts",
+		"./pgp-seal": "./src/pgp-seal.ts",
 		"./schema": "./src/schema/index.ts",
 		"./index": "./src/index.ts",
 		"./reserve-send-credits": "./src/reserve-send-credits.ts",
@@ -36,6 +37,7 @@
 	},
 	"dependencies": {
 		"@reloop/dns": "workspace:*",
+		"@reloop/pgp": "workspace:*",
 		"@reloop/webhook-events": "workspace:*",
 		"drizzle-orm": "catalog:db",
 		"drizzle-typebox": "catalog:db",
