@@ -1,24 +1,32 @@
 "use client";
 
 import { MIN_PASSPHRASE_LENGTH } from "@reloop/pgp";
+import * as Button from "@reloop/ui/button";
 import * as Modal from "@reloop/ui/modal";
-import { useEffect, useRef, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import {
 	type ProtectionChoice,
 	setProtectionPrompt,
 } from "#/features/agent-inbox/lib/pgp-session";
+import { PasswordField, PgpModal, SubmitButton } from "./pgp-ui";
 
 /** Asks how to send when some recipient has no key. Never decides on its own. */
 export function SendProtectionDialog() {
 	const [missing, setMissing] = useState<string[] | null>(null);
 	const [password, setPassword] = useState("");
 	const resolver = useRef<((choice: ProtectionChoice) => void) | null>(null);
+	const ready = password.length >= MIN_PASSPHRASE_LENGTH;
 
 	const answer = (choice: ProtectionChoice) => {
 		resolver.current?.(choice);
 		resolver.current = null;
 		setMissing(null);
 		setPassword("");
+	};
+
+	const submit = (event: FormEvent) => {
+		event.preventDefault();
+		if (ready) answer({ type: "password", password });
 	};
 
 	useEffect(() => {
@@ -36,48 +44,54 @@ export function SendProtectionDialog() {
 	}, []);
 
 	return (
-		<Modal.Root
+		<PgpModal
 			open={!!missing}
-			onOpenChange={(open) => !open && answer({ type: "cancel" })}
-		>
-			<Modal.Content className="z-[200] max-w-md p-5">
-				<Modal.Title className="font-medium text-[15px]">
-					No encryption key for {missing?.join(", ")}
-				</Modal.Title>
-				<Modal.Description className="mt-1 text-[13px] text-text-sub-600">
-					Protect the message with a password and give it to the recipient by
-					another channel. The subject stays readable.
-				</Modal.Description>
-				<input
-					type="password"
-					aria-label="Message password"
-					placeholder={`Message password (${MIN_PASSPHRASE_LENGTH}+ characters)`}
-					autoComplete="off"
-					className="mt-3 h-9 w-full rounded-lg border border-stroke-soft-200 bg-transparent px-3 text-[13px]"
-					value={password}
-					onChange={(e) => setPassword(e.target.value)}
-				/>
-				<div className="mt-4 flex flex-wrap justify-end gap-2 text-[13px]">
-					<button type="button" onClick={() => answer({ type: "cancel" })}>
-						Cancel
-					</button>
-					<button
+			onClose={() => answer({ type: "cancel" })}
+			icon="lock"
+			title="Protect with a password"
+			footer={
+				<>
+					<Button.Root
 						type="button"
-						className="text-red-600"
+						variant="error"
+						mode="ghost"
+						size="small"
 						onClick={() => answer({ type: "plain" })}
 					>
 						Send unencrypted
-					</button>
-					<button
+					</Button.Root>
+					<SubmitButton
 						type="button"
-						className="rounded-lg bg-text-strong-950 px-3 py-1.5 font-medium text-bg-white-0 disabled:opacity-40"
-						disabled={password.length < MIN_PASSPHRASE_LENGTH}
+						disabled={!ready}
 						onClick={() => answer({ type: "password", password })}
 					>
 						Send protected
-					</button>
-				</div>
-			</Modal.Content>
-		</Modal.Root>
+					</SubmitButton>
+				</>
+			}
+		>
+			<Modal.Description className="text-sm text-text-sub-600 leading-relaxed">
+				There is no encryption key for{" "}
+				{missing?.map((address) => (
+					<span
+						key={address}
+						className="mr-1 inline-flex rounded-md bg-bg-weak-50 px-1.5 py-0.5 font-medium font-mono text-text-strong-950 text-xs dark:bg-white/[0.06]"
+					>
+						{address}
+					</span>
+				))}
+				. Share the password through another channel. The subject stays
+				readable.
+			</Modal.Description>
+			<form onSubmit={submit}>
+				<PasswordField
+					label="Message password"
+					placeholder={`At least ${MIN_PASSPHRASE_LENGTH} characters`}
+					autoComplete="off"
+					value={password}
+					onChange={setPassword}
+				/>
+			</form>
+		</PgpModal>
 	);
 }

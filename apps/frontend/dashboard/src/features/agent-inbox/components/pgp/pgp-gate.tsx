@@ -1,6 +1,10 @@
 "use client";
 
 import { MIN_PASSPHRASE_LENGTH } from "@reloop/pgp";
+import * as Button from "@reloop/ui/button";
+import * as Checkbox from "@reloop/ui/checkbox";
+import { Icon } from "@reloop/ui/icon";
+import Spinner from "@reloop/ui/spinner";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { setEncryptedMailbox } from "#/features/agent-inbox/lib/api-fetch";
@@ -13,13 +17,10 @@ import {
 	unlockMailbox,
 } from "#/features/agent-inbox/lib/pgp-session";
 import type { AgentMailbox } from "#/features/agent-inbox/types";
+import { AuthCard, AuthCardHeader } from "#/features/auth/auth-card";
 import { ContactKeysDialog } from "./contact-keys-dialog";
+import { IconTile, PasswordField, SubmitButton } from "./pgp-ui";
 import { SendProtectionDialog } from "./send-protection-dialog";
-
-const inputClass =
-	"h-9 w-full rounded-lg border border-mail-border/60 bg-transparent px-3 text-[13px] outline-none focus:border-mail-foreground";
-const primaryClass =
-	"h-9 rounded-lg bg-mail-foreground px-4 font-medium text-[13px] text-bg-white-0 disabled:opacity-40 dark:text-black";
 
 /**
  * Keeps the mailbox contents out of the page until its key is unlocked, so
@@ -59,18 +60,30 @@ export function PgpGate({
 
 	if (failed) {
 		return (
-			<Panel title="Could not check encryption">
-				<button
+			<Centered>
+				<p className="font-medium text-sm text-text-strong-950">
+					Could not check encryption
+				</p>
+				<Button.Root
 					type="button"
-					className={primaryClass}
+					variant="neutral"
+					mode="stroke"
+					size="small"
 					onClick={() => setAttempt((n) => n + 1)}
 				>
 					Retry
-				</button>
-			</Panel>
+				</Button.Root>
+			</Centered>
 		);
 	}
-	if (!key) return <Panel title="Checking encryption…" />;
+	if (!key) {
+		return (
+			<Centered>
+				<Spinner size={20} color="currentColor" />
+				<p className="text-sm text-text-sub-600">Checking encryption…</p>
+			</Centered>
+		);
+	}
 
 	if (key.enabled && !unlocked) {
 		return (
@@ -109,36 +122,74 @@ export function PgpGate({
 
 	return (
 		<div className="flex min-h-0 min-w-0 flex-1 flex-col">
-			<div className="flex shrink-0 items-center justify-end gap-3 border-mail-border/40 border-b px-4 py-1.5 text-[12px] text-mail-muted">
+			<div className="flex h-11 shrink-0 items-center gap-1 border-stroke-soft-100 border-b bg-bg-white-0 px-3 dark:border-stroke-soft-100/40 dark:bg-black">
 				{key.enabled ? (
 					<>
-						<span className="mr-auto">
-							🔒 Encrypted mailbox · key{" "}
-							{key.fingerprint.slice(-8).toUpperCase()}
-						</span>
+						<div className="mr-auto flex min-w-0 items-center gap-2">
+							<Icon
+								name="shield-check"
+								className="size-4 shrink-0 text-success-base"
+							/>
+							<span className="truncate font-medium text-[13px] text-text-strong-950">
+								Encrypted mailbox
+							</span>
+							<span
+								title="Key fingerprint"
+								className="shrink-0 rounded-md bg-bg-weak-50 px-1.5 py-0.5 font-mono text-[11px] text-text-sub-600 dark:bg-white/[0.06]"
+							>
+								{key.fingerprint.slice(-8).toUpperCase()}
+							</span>
+						</div>
 						<ContactKeysDialog />
-						<button type="button" onClick={downloadPublicKey}>
-							Download public key
-						</button>
-						<button
+						<Button.Root
 							type="button"
+							variant="neutral"
+							mode="ghost"
+							size="xsmall"
+							className="gap-1.5"
+							onClick={downloadPublicKey}
+						>
+							<Icon name="file-download" className="size-3.5" />
+							Download public key
+						</Button.Root>
+						<Button.Root
+							type="button"
+							variant="neutral"
+							mode="stroke"
+							size="xsmall"
+							className="gap-1.5"
 							onClick={() => {
 								lockMailbox(mailbox.id);
 								// A reload also drops decrypted text held in memory.
 								window.location.reload();
 							}}
 						>
+							<Icon name="lock" className="size-3.5" />
 							Lock
-						</button>
+						</Button.Root>
 					</>
 				) : (
 					<>
-						<span className="mr-auto">
-							Mail in this mailbox is stored without encryption
-						</span>
-						<button type="button" onClick={() => setSetup(true)}>
+						<div className="mr-auto flex min-w-0 items-center gap-2">
+							<Icon
+								name="shield"
+								className="size-4 shrink-0 text-text-sub-600"
+							/>
+							<span className="truncate text-[13px] text-text-sub-600">
+								Mail in this mailbox is stored without encryption
+							</span>
+						</div>
+						<Button.Root
+							type="button"
+							variant="neutral"
+							mode="stroke"
+							size="xsmall"
+							className="gap-1.5"
+							onClick={() => setSetup(true)}
+						>
+							<Icon name="lock" className="size-3.5" />
 							Turn on encryption
-						</button>
+						</Button.Root>
 					</>
 				)}
 			</div>
@@ -148,11 +199,40 @@ export function PgpGate({
 	);
 }
 
-function Panel({ title, children }: { title: string; children?: ReactNode }) {
+function Centered({ children }: { children: ReactNode }) {
 	return (
-		<div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-			<p className="font-medium text-[15px]">{title}</p>
+		<div className="flex flex-1 flex-col items-center justify-center gap-3 overflow-y-auto p-6 text-center">
 			{children}
+		</div>
+	);
+}
+
+/** Card for the unlock and setup steps, in the same chrome as sign-in. */
+function Panel({
+	title,
+	description,
+	footer,
+	children,
+}: {
+	title: string;
+	description: string;
+	footer: string;
+	children: ReactNode;
+}) {
+	return (
+		<div className="flex flex-1 overflow-y-auto p-6">
+			<div className="m-auto w-full max-w-[400px]">
+				<AuthCard
+					showBrandMark={false}
+					headerAside={<IconTile name="lock" />}
+					footer={footer}
+				>
+					<div>
+						<AuthCardHeader title={title} description={description} />
+						{children}
+					</div>
+				</AuthCard>
+			</div>
 		</div>
 	);
 }
@@ -181,25 +261,29 @@ function UnlockForm({
 	};
 
 	return (
-		<Panel title={`${email} is encrypted`}>
-			<form onSubmit={submit} className="flex w-full max-w-xs flex-col gap-2">
-				<input
-					type="password"
-					aria-label="Passphrase"
-					placeholder="Passphrase"
+		<Panel
+			title="Unlock mailbox"
+			description={`Enter the passphrase for ${email}.`}
+			footer="Your passphrase never leaves this browser."
+		>
+			<form onSubmit={submit} className="space-y-3">
+				<PasswordField
+					label="Passphrase"
+					placeholder="Your passphrase"
 					autoComplete="current-password"
-					className={inputClass}
+					autoFocus
 					value={passphrase}
-					onChange={(e) => setPassphrase(e.target.value)}
+					onChange={setPassphrase}
 				/>
-				{error && <p className="text-[12px] text-red-600">{error}</p>}
-				<button
-					type="submit"
-					className={primaryClass}
-					disabled={busy || !passphrase}
+				{error && <p className="text-error-base text-paragraph-xs">{error}</p>}
+				<SubmitButton
+					className="w-full"
+					busy={busy}
+					busyLabel="Unlocking…"
+					disabled={!passphrase}
 				>
-					{busy ? "Unlocking…" : "Unlock"}
-				</button>
+					Unlock
+				</SubmitButton>
 			</form>
 		</Panel>
 	);
@@ -235,52 +319,58 @@ function SetupForm({
 	};
 
 	return (
-		<Panel title={`Encrypt ${email}`}>
-			<form
-				onSubmit={submit}
-				className="flex w-full max-w-sm flex-col gap-2 text-left"
-			>
-				<input
-					type="password"
-					aria-label="New passphrase"
-					placeholder={`Passphrase (${MIN_PASSPHRASE_LENGTH}+ characters)`}
+		<Panel
+			title="Turn on encryption"
+			description={`Choose a passphrase for ${email}.`}
+			footer="Subjects and addresses are not encrypted."
+		>
+			<form onSubmit={submit} className="space-y-3">
+				<PasswordField
+					label="New passphrase"
+					placeholder={`At least ${MIN_PASSPHRASE_LENGTH} characters`}
 					autoComplete="new-password"
-					className={inputClass}
+					autoFocus
 					value={passphrase}
-					onChange={(e) => setPassphrase(e.target.value)}
+					onChange={setPassphrase}
 				/>
-				<input
-					type="password"
-					aria-label="Repeat passphrase"
-					placeholder="Repeat passphrase"
+				<PasswordField
+					label="Repeat passphrase"
+					placeholder="Type it again"
 					autoComplete="new-password"
-					className={inputClass}
 					value={repeat}
-					onChange={(e) => setRepeat(e.target.value)}
+					onChange={setRepeat}
 				/>
-				<label className="flex gap-2 text-[12px] text-mail-muted">
-					<input
-						type="checkbox"
-						checked={accepted}
-						onChange={(e) => setAccepted(e.target.checked)}
-					/>
-					If I forget this passphrase, my encrypted mail is lost for good.
-					Nobody can recover it.
-				</label>
-				<p className="text-[12px] text-mail-muted">
-					Applies to new mail. Mail already stored stays as it is. Subjects and
-					addresses are not encrypted.
-				</p>
-				<button
-					type="submit"
-					className={primaryClass}
-					disabled={!ready || busy}
+				<label
+					htmlFor="pgp-accept"
+					className="flex gap-2.5 rounded-xl border border-[#FBE3B5] bg-[#FEF6E6] p-3 text-[#8A5300] text-xs leading-relaxed dark:border-amber-800/40 dark:bg-amber-950/30 dark:text-amber-200"
 				>
-					{busy ? "Creating key…" : "Turn on encryption"}
-				</button>
-				<button type="button" className="text-[12px]" onClick={onCancel}>
-					Cancel
-				</button>
+					<Checkbox.Root
+						id="pgp-accept"
+						checked={accepted}
+						onCheckedChange={(value) => setAccepted(value === true)}
+					/>
+					<span>
+						If I forget this passphrase, my encrypted mail is lost for good.
+						Nobody can recover it.
+					</span>
+				</label>
+				<p className="text-text-sub-600 text-xs leading-relaxed">
+					Applies to new mail. Mail already stored stays as it is.
+				</p>
+				<div className="flex items-center justify-end gap-2 pt-1">
+					<Button.Root
+						type="button"
+						variant="neutral"
+						mode="stroke"
+						size="small"
+						onClick={onCancel}
+					>
+						Cancel
+					</Button.Root>
+					<SubmitButton busy={busy} busyLabel="Creating key…" disabled={!ready}>
+						Turn on encryption
+					</SubmitButton>
+				</div>
 			</form>
 		</Panel>
 	);
