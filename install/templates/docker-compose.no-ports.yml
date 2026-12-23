@@ -1,0 +1,36 @@
+# No open ports: the panel and API come in through a Cloudflare Tunnel, mail
+# arrives through Cloudflare Email Routing and leaves through an HTTPS or SMTP
+# relay. Nothing is published on the host.
+#
+# 1. Install answering "yes" to "Run behind an existing reverse proxy", with
+#    HTTPS "yes" (Cloudflare provides it).
+# 2. Cloudflare → Zero Trust → Networks → Tunnels: create a tunnel, add your
+#    Reloop hostname (and tracking hostname) with service http://proxy:80.
+# 3. Add CLOUDFLARE_TUNNEL_TOKEN=... to /opt/reloop/.env
+# 4. Copy this file to /opt/reloop/docker-compose.override.yml, then:
+#      reloop start && docker rm -f reloop-inbound
+services:
+  proxy:
+    ports: !reset []
+    # Without the aliases, containers reach your domain through Cloudflare
+    # (HTTPS) like everyone else.
+    networks: !override
+      reloop: {}
+
+  smtp:
+    ports: !reset []
+
+  # Only needed to receive on port 25.
+  inbound:
+    profiles:
+      - port25
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: reloop-cloudflared
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN}
+    networks:
+      - reloop

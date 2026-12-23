@@ -88,8 +88,13 @@ check_group() {
 }
 
 check_mail_transport() {
-	local svc state
+	local svc state enabled
+	enabled="$(compose config --services 2>/dev/null)"
 	for svc in "${MAIL_SERVICES[@]}"; do
+		# An override may switch a service off (no-ports setups drop inbound).
+		if [ -n "$enabled" ] && ! grep -qx "$svc" <<<"$enabled"; then
+			continue
+		fi
 		state="$(container_state "$svc")"
 		if [ "$state" = "running" ] && [ "$(restart_count "$svc")" -le 2 ]; then
 			ok "Mail transport: $svc running"

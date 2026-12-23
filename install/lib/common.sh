@@ -106,6 +106,11 @@ gen_digits() {
 }
 
 compose() {
+	local override=()
+	# -f disables Compose's automatic override file, so pass it ourselves.
+	if [ -f "$INSTALL_DIR/docker-compose.override.yml" ]; then
+		override=(-f "$INSTALL_DIR/docker-compose.override.yml")
+	fi
 	docker compose --project-directory "$INSTALL_DIR" \
-		-f "$INSTALL_DIR/docker-compose.yml" "$@"
+		-f "$INSTALL_DIR/docker-compose.yml" "${override[@]}" "$@"
 }
