@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-query";
 
 import { useCallback } from "react";
+import { clearVaultSecret } from "#/features/auth/vault";
 import { queryKeys } from "#/lib/query-keys";
 
 export type SessionData = NonNullable<
@@ -71,6 +72,8 @@ export async function signOutAndClearSession(
 		window.location.href = href;
 	},
 ) {
+	// Before the session goes, so the secret never outlives it.
+	await clearVaultSecret();
 	await authClient.signOut();
 	clearClientAuthState(queryClient);
 	navigate("/");

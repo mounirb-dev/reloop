@@ -5,9 +5,11 @@ import * as Button from "@reloop/ui/button";
 import * as Checkbox from "@reloop/ui/checkbox";
 import { Icon } from "@reloop/ui/icon";
 import Spinner from "@reloop/ui/spinner";
+import Link from "next/link";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { setEncryptedMailbox } from "#/features/agent-inbox/lib/api-fetch";
+import { setLockMailbox } from "#/features/agent-inbox/lib/encrypt-preference";
 import {
 	createMailboxKey,
 	fetchMailboxKey,
@@ -18,6 +20,9 @@ import {
 } from "#/features/agent-inbox/lib/pgp-session";
 import type { AgentMailbox } from "#/features/agent-inbox/types";
 import { AuthCard, AuthCardHeader } from "#/features/auth/auth-card";
+import { confirmPassword } from "#/features/auth/password-auth";
+import { useSessionQuery } from "#/features/auth/session-query";
+import { clearVaultSecret, loadVaultSecret } from "#/features/auth/vault";
 import { ContactKeysDialog } from "./contact-keys-dialog";
 import { IconTile, PasswordField, SubmitButton } from "./pgp-ui";
 import { SendProtectionDialog } from "./send-protection-dialog";
@@ -38,7 +43,10 @@ export function PgpGate({
 	const [failed, setFailed] = useState(false);
 	const [attempt, setAttempt] = useState(0);
 	const [setup, setSetup] = useState(false);
+	const [vaultSecret, setVaultSecret] = useState<string | null>(null);
 	const [, rerender] = useState(0);
+	const { data: session } = useSessionQuery();
+	const accountEmail = session?.user.email ?? "";
 
 	useEffect(() => {
 		let stale = false;
@@ -47,9 +55,20 @@ export function PgpGate({
 		setSetup(false);
 		// Placeholder shown while the mailbox list loads; it has no key.
 		if (mailbox.id === "loading") return;
-		fetchMailboxKey(mailbox.id)
-			.then((next) => !stale && setKey(next))
-			.catch(() => !stale && setFailed(true));
+		const open = async () => {
+			const next = await fetchMailboxKey(mailbox.id);
+			const secret = await loadVaultSecret();
+			if (next.enabled && secret && !getUnlockedKey(mailbox.id)) {
+				// A mailbox with its own passphrase simply stays locked.
+				await unlockMailbox(mailbox.id, next.encryptedPrivateKey, secret).catch(
+					() => {},
+				);
+			}
+			if (stale) return;
+			setVaultSecret(secret);
+			setKey(next);
+		};
+		open().catch(() => !stale && setFailed(true));
 		return () => {
 			stale = true;
 		};
@@ -57,6 +76,7 @@ export function PgpGate({
 
 	const unlocked = !!getUnlockedKey(mailbox.id);
 	setEncryptedMailbox(key?.enabled !== false);
+	setLockMailbox(key?.enabled ? mailbox.id : null);
 
 	if (failed) {
 		return (
@@ -89,8 +109,14 @@ export function PgpGate({
 		return (
 			<UnlockForm
 				email={mailbox.email}
-				onSubmit={async (passphrase) => {
-					await unlockMailbox(mailbox.id, key.encryptedPrivateKey, passphrase);
+				onSubmit={async (typed) => {
+					try {
+						await unlockMailbox(mailbox.id, key.encryptedPrivateKey, typed);
+					} catch {
+						const secret = await confirmPassword(accountEmail, typed);
+						if (!secret) throw new Error("Wrong password");
+						await unlockMailbox(mailbox.id, key.encryptedPrivateKey, secret);
+					}
 					rerender((n) => n + 1);
 				}}
 			/>
@@ -101,8 +127,18 @@ export function PgpGate({
 		return (
 			<SetupForm
 				email={mailbox.email}
+				hasVaultSecret={!!vaultSecret}
 				onCancel={() => setSetup(false)}
-				onSubmit={async (passphrase) => {
+				onSubmit={async (choice) => {
+					let passphrase: string | null;
+					if (choice.type === "passphrase") {
+						passphrase = choice.value;
+					} else {
+						passphrase =
+							vaultSecret ??
+							(await confirmPassword(accountEmail, choice.value));
+						if (!passphrase) throw new Error("Wrong password");
+					}
 					await createMailboxKey(mailbox.id, mailbox.email, passphrase);
 					setAttempt((n) => n + 1);
 					toast.success("Encryption is on for this mailbox");
@@ -161,7 +197,7 @@ export function PgpGate({
 							onClick={() => {
 								lockMailbox(mailbox.id);
 								// A reload also drops decrypted text held in memory.
-								window.location.reload();
+								void clearVaultSecret().then(() => window.location.reload());
 							}}
 						>
 							<Icon name="lock" className="size-3.5" />
@@ -216,7 +252,7 @@ function Panel({
 }: {
 	title: string;
 	description: string;
-	footer: string;
+	footer?: ReactNode;
 	children: ReactNode;
 }) {
 	return (
@@ -242,9 +278,9 @@ function UnlockForm({
 	onSubmit,
 }: {
 	email: string;
-	onSubmit: (passphrase: string) => Promise<void>;
+	onSubmit: (password: string) => Promise<void>;
 }) {
-	const [passphrase, setPassphrase] = useState("");
+	const [password, setPassword] = useState("");
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState("");
 
@@ -253,9 +289,9 @@ function UnlockForm({
 		setBusy(true);
 		setError("");
 		try {
-			await onSubmit(passphrase);
+			await onSubmit(password);
 		} catch {
-			setError("Wrong passphrase");
+			setError("Wrong password");
 			setBusy(false);
 		}
 	};
@@ -263,24 +299,24 @@ function UnlockForm({
 	return (
 		<Panel
 			title="Unlock mailbox"
-			description={`Enter the passphrase for ${email}.`}
-			footer="Your passphrase never leaves this browser."
+			description={`Enter your password to open ${email}.`}
+			footer={<PasswordFooter />}
 		>
 			<form onSubmit={submit} className="space-y-3">
 				<PasswordField
-					label="Passphrase"
-					placeholder="Your passphrase"
+					label="Password"
+					placeholder="Your password"
 					autoComplete="current-password"
 					autoFocus
-					value={passphrase}
-					onChange={setPassphrase}
+					value={password}
+					onChange={setPassword}
 				/>
 				{error && <p className="text-error-base text-paragraph-xs">{error}</p>}
 				<SubmitButton
 					className="w-full"
 					busy={busy}
 					busyLabel="Unlocking…"
-					disabled={!passphrase}
+					disabled={!password}
 				>
 					Unlock
 				</SubmitButton>
@@ -289,29 +325,47 @@ function UnlockForm({
 	);
 }
 
+function PasswordFooter() {
+	return (
+		<>
+			No password yet, or forgot it?{" "}
+			<Link href="/set-password" className="text-primary-base hover:underline">
+				Set one
+			</Link>
+		</>
+	);
+}
+
+type SetupChoice = { type: "password" | "passphrase"; value: string };
+
 function SetupForm({
 	email,
+	hasVaultSecret,
 	onSubmit,
 	onCancel,
 }: {
 	email: string;
-	onSubmit: (passphrase: string) => Promise<void>;
+	hasVaultSecret: boolean;
+	onSubmit: (choice: SetupChoice) => Promise<void>;
 	onCancel: () => void;
 }) {
-	const [passphrase, setPassphrase] = useState("");
+	const [own, setOwn] = useState(false);
+	const [value, setValue] = useState("");
 	const [repeat, setRepeat] = useState("");
 	const [accepted, setAccepted] = useState(false);
 	const [busy, setBusy] = useState(false);
+	const needsPassword = !own && !hasVaultSecret;
 	const ready =
-		passphrase.length >= MIN_PASSPHRASE_LENGTH &&
-		passphrase === repeat &&
-		accepted;
+		accepted &&
+		(own
+			? value.length >= MIN_PASSPHRASE_LENGTH && value === repeat
+			: !needsPassword || !!value);
 
 	const submit = async (event: FormEvent) => {
 		event.preventDefault();
 		setBusy(true);
 		try {
-			await onSubmit(passphrase);
+			await onSubmit({ type: own ? "passphrase" : "password", value });
 		} catch (error) {
 			toast.error(error instanceof Error ? error.message : "Setup failed");
 			setBusy(false);
@@ -321,25 +375,41 @@ function SetupForm({
 	return (
 		<Panel
 			title="Turn on encryption"
-			description={`Choose a passphrase for ${email}.`}
-			footer="Subjects and addresses are not encrypted."
+			description={
+				own
+					? `Choose a passphrase for ${email}. Share it with whoever else reads this mailbox.`
+					: `${email} will open with your sign-in password.`
+			}
+			footer={own || hasVaultSecret ? undefined : <PasswordFooter />}
 		>
 			<form onSubmit={submit} className="space-y-3">
-				<PasswordField
-					label="New passphrase"
-					placeholder={`At least ${MIN_PASSPHRASE_LENGTH} characters`}
-					autoComplete="new-password"
-					autoFocus
-					value={passphrase}
-					onChange={setPassphrase}
-				/>
-				<PasswordField
-					label="Repeat passphrase"
-					placeholder="Type it again"
-					autoComplete="new-password"
-					value={repeat}
-					onChange={setRepeat}
-				/>
+				{own && (
+					<>
+						<PasswordField
+							label="New passphrase"
+							placeholder={`At least ${MIN_PASSPHRASE_LENGTH} characters`}
+							autoComplete="new-password"
+							value={value}
+							onChange={setValue}
+						/>
+						<PasswordField
+							label="Repeat passphrase"
+							placeholder="Type it again"
+							autoComplete="new-password"
+							value={repeat}
+							onChange={setRepeat}
+						/>
+					</>
+				)}
+				{needsPassword && (
+					<PasswordField
+						label="Password"
+						placeholder="Your password"
+						autoComplete="current-password"
+						value={value}
+						onChange={setValue}
+					/>
+				)}
 				<label
 					htmlFor="pgp-accept"
 					className="flex gap-2.5 rounded-xl border border-[#FBE3B5] bg-[#FEF6E6] p-3 text-[#8A5300] text-xs leading-relaxed dark:border-amber-800/40 dark:bg-amber-950/30 dark:text-amber-200"
@@ -347,16 +417,30 @@ function SetupForm({
 					<Checkbox.Root
 						id="pgp-accept"
 						checked={accepted}
-						onCheckedChange={(value) => setAccepted(value === true)}
+						onCheckedChange={(next) => setAccepted(next === true)}
 					/>
 					<span>
-						If I forget this passphrase, my encrypted mail is lost for good.
-						Nobody can recover it.
+						If I forget {own ? "this passphrase" : "my password"}, my encrypted
+						mail is lost for good. Nobody can recover it.
 					</span>
 				</label>
 				<p className="text-text-sub-600 text-xs leading-relaxed">
-					Applies to new mail. Mail already stored stays as it is.
+					Applies to new mail. Mail already stored stays as it is. Subjects and
+					addresses are not encrypted.
 				</p>
+				<button
+					type="button"
+					className="text-primary-base text-xs hover:underline"
+					onClick={() => {
+						setOwn(!own);
+						setValue("");
+						setRepeat("");
+					}}
+				>
+					{own
+						? "Use my sign-in password instead"
+						: "Shared mailbox? Use a separate passphrase"}
+				</button>
 				<div className="flex items-center justify-end gap-2 pt-1">
 					<Button.Root
 						type="button"

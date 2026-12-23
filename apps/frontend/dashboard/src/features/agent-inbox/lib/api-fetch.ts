@@ -1,3 +1,5 @@
+import { getEncryptOnSend, getLockMailbox } from "./encrypt-preference";
+
 let encryptedMailbox = false;
 
 /** The AI routes would hand drafts and mail to a third-party model. */
@@ -6,6 +8,12 @@ export function setEncryptedMailbox(value: boolean) {
 }
 
 export const isEncryptedMailbox = () => encryptedMailbox;
+
+/** Attachments cannot be encrypted, so they need the lock button off. */
+export function attachmentsBlocked() {
+	const id = getLockMailbox();
+	return !!id && getEncryptOnSend(id);
+}
 
 /**
  * Same-origin API fetch that always sends session cookies.

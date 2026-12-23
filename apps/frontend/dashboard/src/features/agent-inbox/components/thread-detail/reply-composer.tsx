@@ -14,6 +14,7 @@ import {
 } from "react";
 import { useDropzone } from "react-dropzone";
 import { toast } from "sonner";
+import { LockToggle } from "#/features/agent-inbox/components/pgp/lock-toggle";
 import { apiFetch } from "#/features/agent-inbox/lib/api-fetch";
 import { ActionKbd } from "#/features/dashboard/keyboard-shortcuts-reveal";
 import { useDraftAutosave } from "../../hooks/use-draft-autosave";
@@ -943,6 +944,7 @@ export const ReplyComposer = forwardRef<HTMLDivElement, ReplyComposerProps>(
 							>
 								Discard
 							</button>
+							<LockToggle />
 							<FancyButton.Root
 								type="button"
 								variant="blue"

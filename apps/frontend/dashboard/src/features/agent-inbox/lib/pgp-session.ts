@@ -14,6 +14,7 @@ import {
 	unlockPrivateKey,
 } from "@reloop/pgp";
 import { apiFetch } from "./api-fetch";
+import { getEncryptOnSend } from "./encrypt-preference";
 
 export type MailboxKey =
 	| { enabled: false }
@@ -130,7 +131,7 @@ export class SendCancelled extends Error {
 
 /**
  * Turn an outgoing body into what may leave the browser. Mailboxes without a
- * key are passed through unchanged.
+ * key, or with the lock button off, pass through unchanged.
  */
 export async function sealOutgoing(input: {
 	mailboxId: string;
@@ -141,12 +142,14 @@ export async function sealOutgoing(input: {
 }): Promise<{ text: string; html?: string }> {
 	const { mailboxId, text, html } = input;
 	const own = await fetchMailboxKey(mailboxId);
-	if (!own.enabled) return { text, html };
+	if (!own.enabled || !getEncryptOnSend(mailboxId)) return { text, html };
 
 	const signingKey = unlocked.get(mailboxId);
 	if (!signingKey) throw new Error("Unlock this mailbox before sending");
 	if (input.hasAttachments) {
-		throw new Error("Attachments cannot be encrypted yet, remove them to send");
+		throw new Error(
+			"Attachments cannot be encrypted. Remove them or switch the lock off",
+		);
 	}
 
 	const recipients = [...new Set(input.recipients.map(bareAddress))];
@@ -202,8 +205,13 @@ export async function openDraft<
 >(draft: T): Promise<T> {
 	const key = unlocked.get(draft.mailboxId);
 	if (!key || !isPgpMessage(draft.text)) return draft;
-	const { text, html } = await decryptContent(draft.text, key);
-	return { ...draft, text, html: html ?? "" };
+	try {
+		const { text, html } = await decryptContent(draft.text, key);
+		return { ...draft, text, html: html ?? "" };
+	} catch {
+		// Sealed to a key this mailbox no longer has: leave it as stored.
+		return draft;
+	}
 }
 
 type ThreadMessageLike = {

@@ -244,3 +244,5 @@ export async function inspectPublicKey(publicKey: string) {
 		publicKey: key.armor(),
 	};
 }
+
+export { deriveLoginKeys, type LoginKeys } from "./login-keys";

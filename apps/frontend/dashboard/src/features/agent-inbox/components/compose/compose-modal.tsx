@@ -24,9 +24,10 @@ import {
 } from "react";
 import { useDropzone } from "react-dropzone";
 import { Controller, useForm } from "react-hook-form";
+import { LockToggle } from "#/features/agent-inbox/components/pgp/lock-toggle";
 import {
 	apiFetch,
-	isEncryptedMailbox,
+	attachmentsBlocked,
 } from "#/features/agent-inbox/lib/api-fetch";
 import { sealOutgoing } from "#/features/agent-inbox/lib/pgp-session";
 import { ActionKbd } from "#/features/dashboard/keyboard-shortcuts-reveal";
@@ -441,8 +442,10 @@ export const ComposeModal = ({
 	]);
 
 	const uploadFile = useCallback(async (file: File) => {
-		if (isEncryptedMailbox()) {
-			toast.error("Attachments cannot be encrypted yet");
+		if (attachmentsBlocked()) {
+			toast.error(
+				"Attachments cannot be encrypted. Switch the lock off to attach",
+			);
 			return;
 		}
 		const tempId = Math.random().toString();
@@ -1387,6 +1390,7 @@ export const ComposeModal = ({
 									})}
 								</span>
 							)}
+							<LockToggle />
 							<Button.Root
 								type="button"
 								variant="neutral"

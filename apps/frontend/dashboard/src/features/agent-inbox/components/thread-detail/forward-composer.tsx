@@ -14,6 +14,7 @@ import {
 import { useDropzone } from "react-dropzone";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
+import { LockToggle } from "#/features/agent-inbox/components/pgp/lock-toggle";
 import { ActionKbd } from "#/features/dashboard/keyboard-shortcuts-reveal";
 import { useDraftAutosave } from "../../hooks/use-draft-autosave";
 import type { ComposeDraftKind } from "../../types";
@@ -567,6 +568,7 @@ export const ForwardComposer = forwardRef<HTMLDivElement, ForwardComposerProps>(
 							>
 								Discard
 							</button>
+							<LockToggle />
 							<FancyButton.Root
 								type="button"
 								variant="blue"

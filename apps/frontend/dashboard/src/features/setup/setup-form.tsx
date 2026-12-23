@@ -12,6 +12,7 @@ import {
 	userDisplayNamePartsTooLong,
 	userNamePartMaxLengthMessage,
 } from "@reloop/auth/user-name-limits";
+import { deriveLoginKeys } from "@reloop/pgp";
 import * as Button from "@reloop/ui/button";
 import * as FancyButton from "@reloop/ui/fancy-button";
 import { Icon } from "@reloop/ui/icon";
@@ -210,7 +211,9 @@ export function SetupForm({
 				adminKey: data.adminKey,
 				name: data.name,
 				email: data.email,
-				password: data.password,
+				// The server only ever sees the derived value, as on sign-in.
+				password: (await deriveLoginKeys(data.email, data.password))
+					.authPassword,
 				disableSignup: data.disableSignup,
 				organizationName: data.organizationName,
 				appName: data.appName,

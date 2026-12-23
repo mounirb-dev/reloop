@@ -2,11 +2,15 @@ import { valibotResolver } from "@hookform/resolvers/valibot";
 import { authClient } from "@reloop/auth/client";
 import * as Input from "@reloop/ui/input";
 import { useLoading } from "@reloop/ui/use-loading";
+import { useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
 import { useQueryState } from "nuqs";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Resolver } from "react-hook-form";
 import { useForm } from "react-hook-form";
 import * as v from "valibot";
+import { signInWithPassword } from "#/features/auth/password-auth";
+import { queryKeys } from "#/lib/query-keys";
 import {
 	getRateLimitInfo,
 	showRateLimitCountdownToast,
@@ -37,6 +41,7 @@ const loginSchema = v.object({
 		v.minLength(1, "Email is required"),
 		v.email("Please enter a valid email address"),
 	),
+	password: v.optional(v.string()),
 });
 
 type LoginFormData = v.InferInput<typeof loginSchema>;
@@ -58,24 +63,28 @@ export function LoginForm({
 }) {
 	const { changeStatus, status } = useLoading();
 	const [, setOtpSentEmail] = useQueryState("otpSent");
+	const [useCode, setUseCode] = useState(false);
+	const queryClient = useQueryClient();
 
 	const {
 		register,
 		handleSubmit,
 		setError,
 		clearErrors,
+		watch,
 		formState: { errors, isValid },
 	} = useForm<LoginFormData>({
 		resolver: valibotResolver(loginSchema) as Resolver<LoginFormData>,
 		mode: "onChange",
 		defaultValues: {
 			email: "",
+			password: "",
 		},
 	});
 	const emailField = register("email");
 
 	const isBusy = status === "loading" || disabled;
-	const canSubmit = isValid && !isBusy;
+	const canSubmit = isValid && !isBusy && (useCode || !!watch("password"));
 
 	// Refs avoid re-running effects when parents pass inline callbacks (infinite setState loop).
 	const onCanSubmitChangeRef = useRef(onCanSubmitChange);
@@ -96,6 +105,23 @@ export function LoginForm({
 			clearErrors("email");
 			changeStatus("loading");
 			const email = data.email;
+			if (!useCode) {
+				const result = await signInWithPassword(email, data.password ?? "");
+				if (result.error) {
+					setError("password", {
+						message: getServerMessage(result.error, "Wrong email or password."),
+					});
+					const limit = getRateLimitInfo(result.error);
+					if (limit) showRateLimitCountdownToast(limit);
+					changeStatus("idle");
+					return;
+				}
+				// The login page redirects once it sees the session.
+				await queryClient.invalidateQueries({
+					queryKey: queryKeys.auth.session(),
+				});
+				return;
+			}
 			const { error } = await authClient.emailOtp.sendVerificationOtp({
 				email,
 				type: "sign-in",
@@ -160,6 +186,50 @@ export function LoginForm({
 					<p className="text-error-base text-sm">{errors.email.message}</p>
 				)}
 			</div>
+			{!useCode && (
+				<div className="flex flex-col gap-1.5">
+					<div className="flex items-center justify-between">
+						<label
+							htmlFor="password"
+							className="font-medium text-[13px] text-text-strong-950"
+						>
+							Password
+						</label>
+						<Link
+							href="/set-password"
+							className="text-[12px] text-primary-base hover:underline"
+						>
+							Set or forgot password
+						</Link>
+					</div>
+					<Input.Root hasError={!!errors.password} className="rounded-xl!">
+						<Input.Wrapper>
+							<Input.Input
+								className="h-11 font-medium text-base"
+								id="password"
+								type="password"
+								autoComplete="current-password"
+								placeholder="Your password"
+								disabled={isBusy}
+								{...register("password")}
+							/>
+						</Input.Wrapper>
+					</Input.Root>
+					{errors.password && (
+						<p className="text-error-base text-sm">{errors.password.message}</p>
+					)}
+				</div>
+			)}
+			<button
+				type="button"
+				className="self-start font-medium text-[12px] text-text-sub-600 hover:text-text-strong-950"
+				onClick={() => {
+					clearErrors();
+					setUseCode(!useCode);
+				}}
+			>
+				{useCode ? "Use my password instead" : "Email me a code instead"}
+			</button>
 			{/* Primary CTA lives on the page (shared with OTP confirm). */}
 		</form>
 	);

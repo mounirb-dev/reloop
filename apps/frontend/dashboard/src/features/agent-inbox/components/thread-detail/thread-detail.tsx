@@ -1030,6 +1030,8 @@ export const ThreadDetail = ({
 						to: toList,
 						cc: ccList.length ? ccList : undefined,
 						subject: forwardSubject(thread.subject),
+						// Only possible with the lock off; sealOutgoing rejects them otherwise.
+						attachments: data.attachments,
 						...sealed,
 					});
 				})

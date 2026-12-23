@@ -226,7 +226,7 @@ export function LoginPage() {
 										: ctaLoading
 											? isOtpStep
 												? "Verifying…"
-												: "Sending code…"
+												: "Please wait…"
 											: isOtpStep
 												? "Verify OTP"
 												: "Login"}
