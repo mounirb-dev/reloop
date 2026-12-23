@@ -2,6 +2,7 @@
 -- KumoMTA keeps doing the queueing, retries, scheduling and logging; only the
 -- last hop changes, so no outbound SMTP port is used.
 local kumo = require 'kumo'
+local byo = require 'policy.byo'
 
 local cloudflare = {}
 
@@ -43,14 +44,9 @@ local function describe_errors(body)
   return table.concat(parts, '; ')
 end
 
--- Trace headers name the submitting client's IP and this server. Cloudflare
--- delivers the message, so nothing downstream needs them.
-local ORIGIN_HEADERS = { 'Received', 'X-KumoRef', 'X-Originating-IP' }
-
 local function deliver(relay, message)
-  for _, header in ipairs(ORIGIN_HEADERS) do
-    message:remove_all_named_headers(header)
-  end
+  -- KumoMTA adds X-KumoRef after reception, so strip again on the way out.
+  byo.strip_origin_headers(message)
   local recipients = recipients_of(message)
   local client = kumo.http.build_client({})
   local response = client:post(

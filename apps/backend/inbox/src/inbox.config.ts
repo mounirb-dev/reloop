@@ -11,6 +11,12 @@ export const inboxConfig = {
 		process.env.RELOOP_INTERNAL_SECRET || "reloop_internal_secret_default_123",
 	/** Enables inbound mail from a Cloudflare Email Worker. Empty = disabled. */
 	CLOUDFLARE_INBOUND_SECRET: process.env.CLOUDFLARE_INBOUND_SECRET || "",
+	/** Scans mail from the Cloudflare Worker; the inbound MTA has its own. */
+	RSPAMD_URL:
+		process.env.RSPAMD_URL ||
+		(process.env.NODE_ENV === "production"
+			? "http://reloop-spam:11333/checkv2"
+			: "http://localhost:11333/checkv2"),
 	OTEL_EXPORTER_OTLP_ENDPOINT: process.env.OTEL_EXPORTER_OTLP_ENDPOINT || "",
 	OTEL_EXPORTER_OTLP_HEADERS: process.env.OTEL_EXPORTER_OTLP_HEADERS || "",
 	OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY || "",

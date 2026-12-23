@@ -61,3 +61,37 @@ rest. Only PGP end-to-end encrypted messages are unreadable to Cloudflare.
 
 See `install/relay/`: a small VPS of your own accepts mail and passes it to your
 server through WireGuard. Sending through Cloudflare still works with it.
+
+## Spam filtering
+
+Mail from the Worker is scanned by the same Rspamd as the inbound MTA
+(`RSPAMD_URL`, default `http://reloop-spam:11333/checkv2`): score 5 or more is
+filed as spam, 15 or more is rejected. The Worker does not know the sending
+server's IP, so IP-based checks (SPF, DNS blocklists) rely on Cloudflare's own
+filtering.
+
+## Sending through Amazon SES
+
+In the panel, **SMTP → Add → Amazon SES**. You need an IAM access key with this
+policy (and SES production access to mail unverified recipients):
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": [
+        "ses:CreateEmailIdentity",
+        "ses:GetEmailIdentity",
+        "ses:SendRawEmail"
+      ],
+      "Resource": "*"
+    }
+  ]
+}
+```
+
+With a Cloudflare token that can edit DNS, the DKIM and DMARC records are added
+for you. Neither the AWS secret key nor the token is stored; the derived SMTP
+password is stored encrypted.

@@ -388,6 +388,9 @@ local function apply_reloop_logic(msg, api_key, source)
       local relay_domain = byo.routing_domain_for(dkim_data.smtpProviderId)
       if relay_domain then
         msg:set_meta('routing_domain', relay_domain)
+        -- Hide this server and the sending client from recipients. Done
+        -- before signing and storing, so both see what actually leaves.
+        byo.strip_origin_headers(msg)
         print("[BYO-SMTP] [" .. msg_id .. "] relaying via " .. tostring(dkim_data.smtpProviderId))
       end
 

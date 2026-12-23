@@ -2,6 +2,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { Elysia } from "elysia";
 import { inboxConfig } from "../../inbox.config";
 import { receiveInboundEmailController } from "../../lib/receive-inbound-email";
+import { scanForSpam } from "../../lib/spam-scan";
 
 /** Cloudflare Email Routing's own inbound limit. */
 const MAX_BYTES = 25 * 1024 * 1024;
@@ -42,10 +43,17 @@ export const cloudflareInboundRoute = new Elysia({
 			return { message: "Message too large" };
 		}
 
-		return receiveInboundEmailController(
+		const verdict = await scanForSpam(
+			inboxConfig.RSPAMD_URL,
 			new TextDecoder().decode(raw),
 			recipient,
 		);
+		if (verdict.reject) {
+			set.status = 403;
+			return { message: "Message rejected as spam" };
+		}
+
+		return receiveInboundEmailController(verdict.raw, recipient);
 	},
 	{ parse: "none" },
 );

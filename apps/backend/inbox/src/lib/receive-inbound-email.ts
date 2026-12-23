@@ -87,7 +87,9 @@ function extractSpamInfo(headers: Map<string, unknown>): {
 	if (scoreHeader) {
 		const score = Number.parseFloat(String(scoreHeader));
 		if (!Number.isNaN(score)) {
-			return { spamScore: score, isSpam: score >= 5.0 };
+			const flagged =
+				String(headers.get("x-spam-flag") ?? "").toUpperCase() === "YES";
+			return { spamScore: score, isSpam: flagged || score >= 5.0 };
 		}
 	}
 

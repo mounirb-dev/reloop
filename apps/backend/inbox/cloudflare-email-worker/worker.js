@@ -27,6 +27,10 @@ export default {
 			message.setReject("No such mailbox");
 			return;
 		}
+		if (response.status === 403) {
+			message.setReject("Message rejected as spam");
+			return;
+		}
 		if (response.status === 413) {
 			message.setReject("Message too large");
 			return;
