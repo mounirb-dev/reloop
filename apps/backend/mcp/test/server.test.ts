@@ -92,6 +92,12 @@ describe("mcp server over streamable http", () => {
 			"check_domain_reputation",
 			"check_domain_age",
 			"check_bimi",
+			"list_mailboxes",
+			"list_mailbox_messages",
+			"unlock_mailbox",
+			"lock_mailbox",
+			"read_mailbox_message",
+			"send_mailbox_email",
 		]);
 		for (const tool of listed.tools) {
 			expect(tool.inputSchema).toBeDefined();

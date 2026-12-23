@@ -133,6 +133,17 @@ Requests without a JWT-shaped bearer or a plausibly shaped key are rejected
 with `401` and an RFC 9728 `WWW-Authenticate` challenge naming the protected
 resource metadata. Keys and tokens never appear in logs or tool output, except the newly issued secret that `create_api_key` and `rotate_api_key` return once.
 
+## Encrypted mailboxes
+
+The password is never typed into the conversation and never reaches this server.
+
+- **Read:** `unlock_mailbox` returns a link that works for 10 minutes. The user enters their password in the browser, which hands the mailbox key, sealed, to this process only. It is kept in memory for one hour.
+- **Send:** `send_mailbox_email` with `encrypt: true` returns a link where the user reviews the message, sets the message password and sends it.
+
+Text that `read_mailbox_message` decrypts is passed to the AI model using this server. With the Streamable HTTP transport, decryption happens on the machine that runs the server, and it needs a single instance.
+
+The REST API offers the same: `POST /api/inbox/v1/messages/send` accepts `encrypt` and `messagePassword`, and `POST /api/inbox/v1/pgp/links` creates the links.
+
 ## Tools
 
 ### `list_contacts`
@@ -901,6 +912,79 @@ Read-only: yes · Destructive: no · Idempotent: yes · Open world: yes
 | `domain` | string | yes | Domain or URL, for example reloop.sh or https://reloop.sh |
 
 Returns: `domain`, `queryName`, `verdict`, `bimiRecord`, `logoUrl`, `authorityUrl`, `dmarcPolicy`, `dmarcEnforced`, `checks`, `recommendations`
+
+### `list_mailboxes`
+
+List the inbox mailboxes of the organization. Use a mailbox `id` with the other mailbox tools.
+
+Read-only: yes · Destructive: no · Idempotent: yes · Open world: no
+
+Returns: `mailboxes`
+
+### `list_mailbox_messages`
+
+List the newest messages received by a mailbox, without their bodies. Use read_mailbox_message for the text.
+
+Read-only: yes · Destructive: no · Idempotent: yes · Open world: no
+
+| Input | Type | Required | Description |
+|---|---|---|---|
+| `mailboxId` | string | yes | Mailbox ID from list_mailboxes |
+| `limit` | integer | no | Messages to return, 1 to 50 |
+
+Returns: `messages`
+
+### `unlock_mailbox`
+
+Get a temporary link where the user enters their password so this server can read an encrypted mailbox for one hour. Show the user the `url` and wait for them to confirm before reading. Never ask for the password in the conversation.
+
+Read-only: no · Destructive: no · Idempotent: no · Open world: no
+
+| Input | Type | Required | Description |
+|---|---|---|---|
+| `mailboxId` | string | yes | Mailbox ID from list_mailboxes |
+
+Returns: `url`, `expiresAt`
+
+### `lock_mailbox`
+
+Forget the key obtained with unlock_mailbox.
+
+Read-only: no · Destructive: no · Idempotent: yes · Open world: no
+
+| Input | Type | Required | Description |
+|---|---|---|---|
+| `mailboxId` | string | yes | Mailbox ID from list_mailboxes |
+
+Returns: `locked`
+
+### `read_mailbox_message`
+
+Read one received message, decrypting it if the mailbox was unlocked. When `locked` is true, call unlock_mailbox and give the user its link.
+
+Read-only: yes · Destructive: no · Idempotent: yes · Open world: no
+
+| Input | Type | Required | Description |
+|---|---|---|---|
+| `messageId` | string | yes | Message ID from list_mailbox_messages |
+
+Returns: `id`, `mailboxId`, `from`, `to`, `subject`, `text`, `encrypted`, `locked`
+
+### `send_mailbox_email`
+
+Send an email from a mailbox. It cannot be recalled, so confirm recipients, subject and text first. With `encrypt: true` nothing is sent yet: you get a temporary `url` where the user reviews the message, enters the message password and sends it encrypted. Show them the link and never ask for the password in the conversation.
+
+Read-only: no · Destructive: yes · Idempotent: no · Open world: yes
+
+| Input | Type | Required | Description |
+|---|---|---|---|
+| `mailboxId` | string | yes | Mailbox ID from list_mailboxes |
+| `to` | array of string | yes | Recipient addresses |
+| `subject` | string | yes | Subject, never encrypted |
+| `text` | string | yes | Plain-text body |
+| `encrypt` | boolean | no | Encrypt it, through a temporary link |
+
+Returns: `status`, `id`, `url`, `expiresAt`
 
 ## Errors
 

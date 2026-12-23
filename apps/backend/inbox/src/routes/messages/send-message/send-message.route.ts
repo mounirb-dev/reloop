@@ -47,6 +47,19 @@ export const sendMessageRoute = new Elysia().use(authMiddleware).post(
 					{ description: "Email attachments" },
 				),
 			),
+			encrypt: t.Optional(
+				t.Boolean({
+					description:
+						"Encrypt the body with OpenPGP to every recipient's key (no attachments)",
+				}),
+			),
+			messagePassword: t.Optional(
+				t.String({
+					minLength: 12,
+					description:
+						"With encrypt: lets recipients without a key open the message with this password",
+				}),
+			),
 			scheduledAt: t.Optional(
 				t.String({
 					description: "ISO 8601 datetime to send the email later",

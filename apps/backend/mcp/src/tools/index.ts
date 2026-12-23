@@ -40,6 +40,14 @@ import { listGroups } from "./groups/list";
 import { listGroupContacts } from "./groups/list-contacts";
 import { removeContactFromGroup } from "./groups/remove-contact";
 import { updateGroup } from "./groups/update";
+import {
+	listMailboxes,
+	listMailboxMessages,
+	lockMailbox,
+	readMailboxMessage,
+	sendMailboxEmail,
+	unlockMailbox,
+} from "./mailbox/tools";
 import { createProperty } from "./properties/create";
 import { deleteProperty } from "./properties/delete";
 import { listProperties } from "./properties/list";
@@ -111,4 +119,10 @@ export const tools: readonly AnyToolDefinition[] = [
 	checkDomainReputation,
 	checkDomainAge,
 	checkBimi,
+	listMailboxes,
+	listMailboxMessages,
+	unlockMailbox,
+	lockMailbox,
+	readMailboxMessage,
+	sendMailboxEmail,
 ];

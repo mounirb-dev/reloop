@@ -5,6 +5,7 @@ import { createError } from "evlog";
 import { useLogger } from "evlog/elysia";
 import { ensureOutboundThreadForEmailLog } from "../../../lib/thread-correlation";
 import { proxySendToMailService } from "../messages.helper";
+import { encryptOutgoing } from "./encrypt-outgoing";
 
 export async function sendMessageController(
 	organizationId: string,
@@ -25,6 +26,8 @@ export async function sendMessageController(
 		}>;
 		scheduledAt?: string;
 		undoWindowSeconds?: number;
+		encrypt?: boolean;
+		messagePassword?: string;
 	},
 	apiKey: string,
 	cookie?: string,
@@ -32,6 +35,11 @@ export async function sendMessageController(
 ) {
 	const log = useLogger();
 	log.info(`[INBOX] Sending new message from mailbox ${body.mailboxId}`);
+
+	// Before queueing, so a scheduled send is stored encrypted too.
+	if (body.encrypt) {
+		body = { ...body, ...(await encryptOutgoing(organizationId, body)) };
+	}
 
 	// Default 0: send immediately unless the client opts into an undo window.
 	const undoWindowSeconds =

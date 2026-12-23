@@ -57,6 +57,7 @@
 	},
 	"dependencies": {
 		"@modelcontextprotocol/server": "2.0.0",
+		"openpgp": "6.3.3",
 		"zod": "^4.2.0"
 	},
 	"devDependencies": {

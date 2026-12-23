@@ -246,3 +246,4 @@ export async function inspectPublicKey(publicKey: string) {
 }
 
 export { deriveLoginKeys, type LoginKeys } from "./login-keys";
+export { openLinkPayload, sealPrivateKeyFor } from "./secure-link";

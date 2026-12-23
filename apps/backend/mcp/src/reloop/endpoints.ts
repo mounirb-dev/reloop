@@ -102,3 +102,14 @@ export const bimiEndpoints = {
 export const domainReputationEndpoints = {
 	check: "/api/tools/v1/domain-reputation",
 } as const;
+
+const INBOX = "/api/inbox/v1";
+
+export const mailboxEndpoints = {
+	list: `${INBOX}/mailboxes/list`,
+	messages: `${INBOX}/messages`,
+	message: (id: string) => `${INBOX}/messages/${encodeURIComponent(id)}`,
+	send: `${INBOX}/messages/send`,
+	links: `${INBOX}/pgp/links`,
+	link: (id: string) => `${INBOX}/pgp/links/${encodeURIComponent(id)}`,
+} as const;

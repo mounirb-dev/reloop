@@ -9,6 +9,7 @@ import { DomainsApi } from "./domains";
 import { EmailLogsApi } from "./email-logs";
 import { GroupsApi } from "./groups";
 import { MailApi } from "./mail";
+import { MailboxApi } from "./mailbox";
 import { PropertiesApi } from "./properties";
 import { SmtpProvidersApi } from "./smtp-providers";
 import { TempEmailApi } from "./temp-email";
@@ -20,6 +21,7 @@ export type ReloopApi = {
 	channels: ChannelsApi;
 	properties: PropertiesApi;
 	mail: MailApi;
+	mailboxes: MailboxApi;
 	emailLogs: EmailLogsApi;
 	templates: TemplatesApi;
 	apiKeys: ApiKeysApi;
@@ -39,6 +41,7 @@ export function createReloopApi(options: ReloopClientOptions): ReloopApi {
 		channels: new ChannelsApi(client),
 		properties: new PropertiesApi(client),
 		mail: new MailApi(client),
+		mailboxes: new MailboxApi(client, options.apiKey),
 		emailLogs: new EmailLogsApi(client),
 		templates: new TemplatesApi(client),
 		apiKeys: new ApiKeysApi(client),
