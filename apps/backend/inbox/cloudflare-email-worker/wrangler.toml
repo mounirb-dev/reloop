@@ -1,0 +1,7 @@
+name = "reloop-inbound"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+# Your Reloop URL, served through Cloudflare Tunnel.
+RELOOP_URL = "https://mail.example.com"

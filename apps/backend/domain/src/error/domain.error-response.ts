@@ -116,6 +116,20 @@ export const SmtpProviderErrors = {
 			why: "Relaying without STARTTLS would send your SMTP password in clear text.",
 			fix: 'Use security "starttls" on port 587 (or 25/2525).',
 		}),
+	cloudflareAccountRequired: () =>
+		createError({
+			status: 400,
+			message: "Cloudflare account ID needed",
+			why: "The account could not be read from the API token.",
+			fix: "Paste your Cloudflare account ID (32 characters, in the dashboard URL) and an API token with “Email Sending: Edit”.",
+		}),
+	passwordRequired: () =>
+		createError({
+			status: 400,
+			message: "Password needed",
+			why: "A Cloudflare API token is never reused for another host.",
+			fix: "Enter the password for the new SMTP server.",
+		}),
 	encryptionUnavailable: () =>
 		createError({
 			status: 500,

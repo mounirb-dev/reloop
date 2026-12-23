@@ -8,6 +8,10 @@ import {
 	AuthErrors,
 	SmtpProviderErrors,
 } from "@reloop/domain/error/domain.error-response";
+import {
+	cloudflareApiBase,
+	isCloudflareHost,
+} from "@reloop/domain/lib/cloudflare-email";
 import { resolveSmtpHost } from "@reloop/domain/lib/smtp-provider";
 import { eq } from "drizzle-orm";
 
@@ -38,10 +42,6 @@ export async function getSmtpRelayController(providerId: string) {
 	});
 	if (!provider) throw SmtpProviderErrors.notFound(providerId);
 
-	// Re-vet on every (cached) lookup so DNS changes can't retarget the relay
-	// at internal hosts; KumoMTA connects to `addr`, not the name.
-	const target = await resolveSmtpHost(provider.host);
-
 	let password: string | null = null;
 	if (provider.passwordEnc) {
 		try {
@@ -51,7 +51,26 @@ export async function getSmtpRelayController(providerId: string) {
 		}
 	}
 
+	// Delivered over HTTPS to a fixed API, not to a user-chosen host.
+	if (isCloudflareHost(provider.host)) {
+		return {
+			transport: "cloudflare" as const,
+			apiBase: cloudflareApiBase(),
+			host: provider.host,
+			addr: provider.host,
+			port: provider.port,
+			security: provider.security,
+			username: provider.username,
+			password,
+		};
+	}
+
+	// Re-vet on every (cached) lookup so DNS changes can't retarget the relay
+	// at internal hosts; KumoMTA connects to `addr`, not the name.
+	const target = await resolveSmtpHost(provider.host);
+
 	return {
+		transport: "smtp" as const,
 		host: provider.host,
 		addr: target.family === 6 ? `[${target.pinnedIp}]` : target.pinnedIp,
 		port: provider.port,

@@ -14,6 +14,7 @@ import { pendingOutboundCron } from "./cron/pending-outbound.cron";
 import { inboxConfig } from "./inbox.config";
 import { aiRoutes } from "./routes/ai/ai.routes";
 import { draftsRoutes } from "./routes/drafts/drafts.routes";
+import { cloudflareInboundRoute } from "./routes/inbound/cloudflare.route";
 import { labelsRoutes } from "./routes/labels/labels.routes";
 import { healthRoute } from "./routes/landing/health.route";
 import { landingRoute } from "./routes/landing/landing.route";
@@ -94,6 +95,7 @@ const inboxService = new Elysia({
 	})
 	.use(landingRoute)
 	.use(healthRoute)
+	.use(cloudflareInboundRoute)
 	.use(mailboxRoutes)
 	.use(messagesRoutes)
 	.use(threadsRoutes)

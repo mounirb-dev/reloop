@@ -9,6 +9,8 @@ export const inboxConfig = {
 	NATS_URL: process.env.NATS_URL || "nats://localhost:4222",
 	RELOOP_INTERNAL_SECRET:
 		process.env.RELOOP_INTERNAL_SECRET || "reloop_internal_secret_default_123",
+	/** Enables inbound mail from a Cloudflare Email Worker. Empty = disabled. */
+	CLOUDFLARE_INBOUND_SECRET: process.env.CLOUDFLARE_INBOUND_SECRET || "",
 	OTEL_EXPORTER_OTLP_ENDPOINT: process.env.OTEL_EXPORTER_OTLP_ENDPOINT || "",
 	OTEL_EXPORTER_OTLP_HEADERS: process.env.OTEL_EXPORTER_OTLP_HEADERS || "",
 	OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY || "",

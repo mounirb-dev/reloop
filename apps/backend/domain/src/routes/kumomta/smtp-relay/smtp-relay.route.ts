@@ -15,6 +15,8 @@ export const smtpRelayRoute = new Elysia().post(
 		body: t.Object({ providerId: t.String() }),
 		response: {
 			200: t.Object({
+				transport: t.Union([t.Literal("smtp"), t.Literal("cloudflare")]),
+				apiBase: t.Optional(t.String()),
 				host: t.String(),
 				addr: t.String(),
 				port: t.Number(),

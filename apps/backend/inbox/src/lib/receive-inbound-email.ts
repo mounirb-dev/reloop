@@ -108,7 +108,11 @@ function extractSpamInfo(headers: Map<string, unknown>): {
 	return { spamScore: null, isSpam: false };
 }
 
-export async function receiveInboundEmailController(rawMessage: string) {
+export async function receiveInboundEmailController(
+	rawMessage: string,
+	/** SMTP envelope recipient, when the transport knows it (Bcc, aliases). */
+	envelopeTo?: string,
+) {
 	log.info(`[INBOX] Received raw email (length: ${rawMessage.length})`);
 
 	try {
@@ -123,7 +127,7 @@ export async function receiveInboundEmailController(rawMessage: string) {
 
 		const replyTo = parsed.replyTo?.value?.[0]?.address || undefined;
 
-		const recipientEmail = toEmails[0];
+		const recipientEmail = envelopeTo || toEmails[0];
 		if (!recipientEmail) {
 			log.warn("[INBOX] No valid recipient found in email");
 			throw createError({

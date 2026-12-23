@@ -2,6 +2,7 @@ local kumo = require 'kumo'
 local constants = require 'policy.constants'
 local tls = require 'policy.tls'
 local byo = require 'policy.byo'
+local cloudflare = require 'policy.cloudflare'
 
 -- Fetch a customer relay (host, vetted IP, credentials) from the domain
 -- service. Cached briefly so queue/egress hooks don't hit the API per message.
@@ -25,6 +26,8 @@ local get_relay = kumo.memoize(fetch_relay, {
   ttl = '60 seconds',
   capacity = 1000,
 })
+
+cloudflare.register(get_relay, byo.provider_id_from_routing_domain)
 
 kumo.on('get_egress_pool', function(pool_name)
   local make = kumo.make_egress_pool or function(t) return t end
@@ -51,6 +54,11 @@ kumo.on('get_queue_config', function(domain, tenant, campaign, routing_domain)
   local provider_id = byo.provider_id_from_routing_domain(routing_domain)
   if provider_id then
     local relay = get_relay(provider_id)
+    if relay.transport == 'cloudflare' then
+      -- HTTPS delivery: no SMTP connection, so port 25 is never needed.
+      queue.protocol = { custom_lua = { constructor = cloudflare.CONSTRUCTOR } }
+      return kumo.make_queue_config(queue)
+    end
     queue.protocol = {
       smtp = {
         mx_list = { byo.mx_entry(relay) },
@@ -84,6 +92,9 @@ kumo.on('get_egress_path_config', function(routing_domain, egress_source, site_n
   local provider_id = byo.provider_id_from_routing_domain(routing_domain)
   if provider_id then
     local relay = get_relay(provider_id)
+    if relay.transport == 'cloudflare' then
+      return make { connection_limit = 5 }
+    end
     local path = {
       enable_tls = byo.enable_tls(relay.security),
       ehlo_domain = constants.hostname,

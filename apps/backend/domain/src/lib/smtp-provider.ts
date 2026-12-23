@@ -7,6 +7,14 @@ import {
 } from "@reloop/db/schema";
 import { isSelfHosted } from "@reloop/db/self-hosted";
 import { SmtpProviderErrors } from "@reloop/domain/error/domain.error-response";
+import {
+	CLOUDFLARE_HOST,
+	CLOUDFLARE_PORT,
+	isCloudflareHost,
+	resolveCloudflareAccountId,
+	sendCloudflareEmail,
+	testCloudflareConnection,
+} from "@reloop/domain/lib/cloudflare-email";
 import { getPlanLimits } from "@reloop/pricing";
 import {
 	resolvePublicTarget,
@@ -153,6 +161,37 @@ export function assertSecurityAllowed(security: SmtpSecurity): void {
 	}
 }
 
+/**
+ * Turn whatever was typed for Cloudflare (API host or their SMTP settings) into
+ * the stored form, finding the account id when it was not given.
+ */
+export async function normalizeConnection<
+	T extends {
+		host: string;
+		port: number;
+		security: SmtpSecurity;
+		username: string | null;
+		password: string | null;
+	},
+>(config: T, domain: string): Promise<T> {
+	if (!isCloudflareHost(config.host)) return config;
+	const accountId = config.password
+		? await resolveCloudflareAccountId(
+				config.password,
+				config.username ?? "",
+				domain,
+			)
+		: null;
+	if (!accountId) throw SmtpProviderErrors.cloudflareAccountRequired();
+	return {
+		...config,
+		host: CLOUDFLARE_HOST,
+		port: CLOUDFLARE_PORT,
+		security: "starttls",
+		username: accountId,
+	};
+}
+
 async function createRelayTransport(config: SmtpConnectionConfig) {
 	const target = await resolveSmtpHost(config.host);
 	return nodemailer.createTransport({
@@ -181,6 +220,12 @@ function errorMessage(error: unknown): string {
 export async function testSmtpConnection(
 	config: SmtpConnectionConfig,
 ): Promise<string | null> {
+	if (isCloudflareHost(config.host)) {
+		return testCloudflareConnection(
+			config.username ?? "",
+			config.password ?? "",
+		);
+	}
 	const transporter = await createRelayTransport(config);
 	try {
 		await transporter.verify();
@@ -201,14 +246,24 @@ export async function sendSmtpTestEmail(
 	config: SmtpConnectionConfig,
 	message: { from: string; to: string },
 ): Promise<string | null> {
+	const content = {
+		subject: "Your SMTP server is connected to Reloop",
+		text: `This is a test email sent through ${config.host}:${config.port}.\n\nIf you're reading this, your SMTP server works. Mail you send from Reloop will now go through it, with templates, tracking, logs and webhooks still in Reloop.`,
+		html: `<div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;font-size:14px;line-height:1.6;color:#0e121b"><p style="font-size:16px;font-weight:600;margin:0 0 12px">Your SMTP server works 🎉</p><p style="margin:0 0 12px">This test email was sent through <b>${config.host}:${config.port}</b>.</p><p style="margin:0;color:#525866">Mail you send from Reloop will now go through it, with templates, tracking, logs and webhooks still in Reloop.</p></div>`,
+	};
+	if (isCloudflareHost(config.host)) {
+		return sendCloudflareEmail(config.username ?? "", config.password ?? "", {
+			from: { name: "Reloop", address: message.from },
+			to: message.to,
+			...content,
+		});
+	}
 	const transporter = await createRelayTransport(config);
 	try {
 		await transporter.sendMail({
 			from: { name: "Reloop", address: message.from },
 			to: message.to,
-			subject: "Your SMTP server is connected to Reloop",
-			text: `This is a test email sent through ${config.host}:${config.port}.\n\nIf you're reading this, your SMTP server works. Mail you send from Reloop will now go through it, with templates, tracking, logs and webhooks still in Reloop.`,
-			html: `<div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;font-size:14px;line-height:1.6;color:#0e121b"><p style="font-size:16px;font-weight:600;margin:0 0 12px">Your SMTP server works 🎉</p><p style="margin:0 0 12px">This test email was sent through <b>${config.host}:${config.port}</b>.</p><p style="margin:0;color:#525866">Mail you send from Reloop will now go through it, with templates, tracking, logs and webhooks still in Reloop.</p></div>`,
+			...content,
 		});
 		return null;
 	} catch (error) {

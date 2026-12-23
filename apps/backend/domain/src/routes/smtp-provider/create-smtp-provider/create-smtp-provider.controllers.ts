@@ -13,6 +13,7 @@ import {
 import {
 	assertSecurityAllowed,
 	assertSmtpProviderQuota,
+	normalizeConnection,
 	presentSmtpProvider,
 	resolveSmtpHost,
 } from "@reloop/domain/lib/smtp-provider";
@@ -43,9 +44,18 @@ export async function createSmtpProviderController({
 	body: SmtpProviderCreateBody;
 }) {
 	const log = useLogger();
-	const security = body.security ?? "starttls";
-	const host = body.host.trim().toLowerCase();
 	const domainName = normalizeRelayDomain(body.domain);
+	const connection = await normalizeConnection(
+		{
+			host: body.host.trim().toLowerCase(),
+			port: body.port,
+			security: body.security ?? "starttls",
+			username: body.username.trim(),
+			password: body.password,
+		},
+		domainName,
+	);
+	const { host, port, security, username } = connection;
 	assertSecurityAllowed(security);
 	await resolveSmtpHost(host);
 	const passwordEnc = encryptSmtpPassword(body.password);
@@ -58,9 +68,9 @@ export async function createSmtpProviderController({
 				organizationId,
 				name: body.name?.trim() || domainName,
 				host,
-				port: body.port,
+				port,
 				security,
-				username: body.username.trim(),
+				username,
 				passwordEnc,
 			})
 			.returning();
