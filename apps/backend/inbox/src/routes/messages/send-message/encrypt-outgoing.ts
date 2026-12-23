@@ -1,4 +1,4 @@
-import { encryptContent, encryptWithPassword } from "@reloop/pgp";
+import { encryptContent } from "@reloop/pgp";
 import { createError } from "evlog";
 import { lookupPublicKeysController } from "../../pgp/pgp.controllers";
 
@@ -22,9 +22,8 @@ export async function encryptOutgoing(
 		text?: string;
 		html?: string;
 		attachments?: unknown[];
-		messagePassword?: string;
 	},
-): Promise<{ text: string; html: undefined; messagePassword: undefined }> {
+): Promise<{ text: string; html: undefined }> {
 	const fail = (message: string, fix: string) =>
 		createError({ status: 422, message, why: message, fix });
 
@@ -39,23 +38,20 @@ export async function encryptOutgoing(
 	const { keys } = await lookupPublicKeysController(organizationId, recipients);
 	const found = new Set(keys.map((k) => k.email.toLowerCase()));
 	const missing = recipients.filter((r) => !found.has(r));
-	const publicKeys = keys.map((k) => k.publicKey);
-	const content = { text: body.text ?? "", html: body.html };
-
-	let text: string;
-	if (missing.length === 0) {
-		// Outside this server only the plain text is readable by mail clients.
-		if (keys.some((k) => k.external)) content.html = undefined;
-		text = await encryptContent(content, publicKeys);
-	} else if (body.messagePassword) {
-		text = await encryptWithPassword(content, body.messagePassword, {
-			ownPublicKeys: publicKeys,
-		});
-	} else {
+	if (missing.length > 0) {
 		throw fail(
 			`No encryption key for ${missing.join(", ")}`,
-			"Add their public key, or pass messagePassword",
+			"Add their public key, or encrypt with a password on your side and send the armored message as text",
 		);
 	}
-	return { text, html: undefined, messagePassword: undefined };
+	// Outside this server only the plain text is readable by mail clients.
+	const content = {
+		text: body.text ?? "",
+		html: keys.some((k) => k.external) ? undefined : body.html,
+	};
+	const text = await encryptContent(
+		content,
+		keys.map((k) => k.publicKey),
+	);
+	return { text, html: undefined };
 }

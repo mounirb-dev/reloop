@@ -50,14 +50,7 @@ export const sendMessageRoute = new Elysia().use(authMiddleware).post(
 			encrypt: t.Optional(
 				t.Boolean({
 					description:
-						"Encrypt the body with OpenPGP to every recipient's key (no attachments)",
-				}),
-			),
-			messagePassword: t.Optional(
-				t.String({
-					minLength: 12,
-					description:
-						"With encrypt: lets recipients without a key open the message with this password",
+						"Encrypt the body with OpenPGP to every recipient's key (no attachments). For a password, encrypt on your side and send the armored message as text: the server never accepts passwords",
 				}),
 			),
 			scheduledAt: t.Optional(

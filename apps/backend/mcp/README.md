@@ -142,7 +142,7 @@ The password is never typed into the conversation and never reaches this server.
 
 Text that `read_mailbox_message` decrypts is passed to the AI model using this server. With the Streamable HTTP transport, decryption happens on the machine that runs the server, and it needs a single instance.
 
-The REST API offers the same: `POST /api/inbox/v1/messages/send` accepts `encrypt` and `messagePassword`, and `POST /api/inbox/v1/pgp/links` creates the links.
+REST API callers that hold their own password do not need links: they encrypt and decrypt on their own machine, so the password is never sent. See `packages/pgp/examples`.
 
 ## Tools
 

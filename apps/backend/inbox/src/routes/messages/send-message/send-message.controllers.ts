@@ -27,7 +27,6 @@ export async function sendMessageController(
 		scheduledAt?: string;
 		undoWindowSeconds?: number;
 		encrypt?: boolean;
-		messagePassword?: string;
 	},
 	apiKey: string,
 	cookie?: string,
