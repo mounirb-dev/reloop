@@ -1,5 +1,6 @@
 import { Elysia } from "elysia";
 import { createApiKeyRoute } from "./create-api-key/create-api-key.route";
+import { createInternalApiKeyRoute } from "./create-internal-api-key/create-internal-api-key.route";
 import { deleteApiKeyRoute } from "./delete-api-key/delete-api-key.route";
 import { disableApiKeyRoute } from "./disable-api-key/disable-api-key.route";
 import { enableApiKeyRoute } from "./enable-api-key/enable-api-key.route";
@@ -12,6 +13,7 @@ export const apiKeyRoutes = new Elysia({
 	prefix: "/v1",
 	name: "ApiKeyRoutes",
 })
+	.use(createInternalApiKeyRoute)
 	.use(createApiKeyRoute)
 	.use(getApiKeyRoute)
 	.use(listApiKeysRoute)

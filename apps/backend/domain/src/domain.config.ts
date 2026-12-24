@@ -24,6 +24,7 @@ export const domainConfig = {
 	NATS_URL: process.env.NATS_URL || "nats://localhost:4222",
 	RELOOP_INTERNAL_SECRET:
 		process.env.RELOOP_INTERNAL_SECRET || "reloop_internal_secret_default_123",
+	API_KEY_INTERNAL_BASE_URL: process.env.API_KEY_INTERNAL_BASE_URL || "",
 	OTEL_EXPORTER_OTLP_ENDPOINT: process.env.OTEL_EXPORTER_OTLP_ENDPOINT || "",
 	OTEL_EXPORTER_OTLP_HEADERS: process.env.OTEL_EXPORTER_OTLP_HEADERS || "",
 

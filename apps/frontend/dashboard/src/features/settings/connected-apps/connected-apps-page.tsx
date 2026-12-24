@@ -18,6 +18,7 @@ import { useSessionQuery } from "#/features/auth/session-query";
 import { formatTimeAgo } from "#/features/settings/security/security-utils";
 import { useOrgPermissions } from "#/features/settings/use-org-permissions";
 import { queryKeys } from "#/lib/query-keys";
+import { PairDeviceDialog } from "./pair-device-dialog";
 
 type RowStatus = "idle" | "confirming" | "revoking";
 
@@ -109,6 +110,7 @@ const AppSkeleton = () => (
 );
 
 export function ConnectedAppsPage() {
+	const [pairing, setPairing] = useState(false);
 	const queryClient = useQueryClient();
 	const { data: session } = useSessionQuery();
 	const { isOrgAdmin } = useOrgPermissions();
@@ -170,6 +172,16 @@ export function ConnectedAppsPage() {
 						: "Apps, AI assistants, and CLIs you've allowed to access this organization."}
 				</p>
 			</div>
+			{isOrgAdmin ? (
+				<FancyButton.Root
+					variant="neutral"
+					size="small"
+					onClick={() => setPairing(true)}
+				>
+					Pair a device
+				</FancyButton.Root>
+			) : null}
+			{pairing ? <PairDeviceDialog onClose={() => setPairing(false)} /> : null}
 
 			<div className="divide-y divide-stroke-soft-100 overflow-hidden rounded-xl border border-stroke-soft-100 bg-bg-white-0 text-paragraph-sm dark:divide-[#101010] dark:border-stroke-soft-100/40">
 				{loading && organizationId !== null
@@ -291,7 +303,10 @@ export function ConnectedAppsPage() {
 						})}
 				{!loading && apps.length === 0 && (
 					<div className="flex flex-col items-center justify-center py-12 text-center">
-						<Icon name="plug-custom" className="mb-3 h-8 w-8 text-text-sub-600" />
+						<Icon
+							name="plug-custom"
+							className="mb-3 h-8 w-8 text-text-sub-600"
+						/>
 						<p className="font-medium text-text-strong-950">
 							No connected apps
 						</p>

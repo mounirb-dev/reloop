@@ -11,5 +11,6 @@ export const authMiddleware = new Elysia({ name: "auth-middleware" }).use(
 		baseUrl: apiKeyConfig.BASE_URL,
 		redisUrl: apiKeyConfig.REDIS_URL,
 		ttl: 5,
+		internalSecret: apiKeyConfig.RELOOP_INTERNAL_SECRET,
 	}),
 );
