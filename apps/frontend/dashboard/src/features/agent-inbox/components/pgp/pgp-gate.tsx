@@ -14,6 +14,8 @@ import {
 	createMailboxKey,
 	fetchMailboxKey,
 	getUnlockedKey,
+	keepMailboxKey,
+	keptMailboxKey,
 	lockMailbox,
 	type MailboxKey,
 	unlockMailbox,
@@ -57,8 +59,22 @@ export function PgpGate({
 		// Placeholder shown while the mailbox list loads; it has no key.
 		if (mailbox.id === "loading") return;
 		const open = async () => {
-			const next = await fetchMailboxKey(mailbox.id);
-			const secret = await loadVaultSecret();
+			const asking = fetchMailboxKey(mailbox.id);
+			asking.catch(() => {}); // Handled below, maybe after a while.
+			const [secret, kept] = await Promise.all([
+				loadVaultSecret(),
+				keptMailboxKey(mailbox.id),
+			]);
+			if (kept) await show(kept, secret);
+			const next = await asking.catch((error) => {
+				if (kept) return kept; // No connection: what is here can be read.
+				throw error;
+			});
+			if (JSON.stringify(next) === JSON.stringify(kept)) return;
+			await show(next, secret);
+			void keepMailboxKey(mailbox.id, next);
+		};
+		const show = async (next: MailboxKey, secret: string | null) => {
 			if (next.enabled && secret && !getUnlockedKey(mailbox.id)) {
 				// A mailbox with its own passphrase simply stays locked.
 				await unlockWithVault(mailbox.id, next, secret).catch(() => {});

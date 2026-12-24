@@ -43,6 +43,20 @@ export async function fetchMailboxKey(mailboxId: string): Promise<MailboxKey> {
 	return (await res.json()) as MailboxKey;
 }
 
+/**
+ * What the server said last time, to show the mailbox while asking again. Only
+ * for reading: whatever sends mail calls `fetchMailboxKey`.
+ */
+export async function keptMailboxKey(
+	mailboxId: string,
+): Promise<MailboxKey | null> {
+	const kept = await loadSealed(`mailbox:${mailboxId}`);
+	return kept ? (JSON.parse(kept) as MailboxKey) : null;
+}
+
+export const keepMailboxKey = (mailboxId: string, key: MailboxKey) =>
+	saveSealed(`mailbox:${mailboxId}`, JSON.stringify(key)).catch(() => {});
+
 export async function createMailboxKey(
 	mailboxId: string,
 	email: string,
