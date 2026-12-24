@@ -1,4 +1,4 @@
-# Reloop's inbox in one Compose file: web, phone app, accounts and encryption.
+# Reloop in one Compose file: dashboard, phone app, accounts and encryption.
 # Sending goes through a connected provider; there is no mail server here.
 services:
   reloop:

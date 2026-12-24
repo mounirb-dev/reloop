@@ -4,11 +4,7 @@ on:
   push:
     branches: [main, "claude/**"]
     paths:
-      - "apps/backend/auth/**"
-      - "apps/backend/domain/**"
-      - "apps/backend/api-key/**"
-      - "apps/backend/inbox/**"
-      - "apps/backend/mail/**"
+      - "apps/backend/**"
       - "apps/frontend/dashboard/**"
       - "packages/**"
       - "install/compose-lite/**"

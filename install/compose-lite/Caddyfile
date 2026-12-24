@@ -26,6 +26,27 @@
 	handle /api/mail* {
 		reverse_proxy 127.0.0.1:8015
 	}
+	handle /api/webhook* {
+		reverse_proxy 127.0.0.1:8013
+	}
+	handle /api/contacts* {
+		reverse_proxy 127.0.0.1:8014
+	}
+	handle /api/logs* {
+		reverse_proxy 127.0.0.1:8016
+	}
+	handle /api/workflow* {
+		reverse_proxy 127.0.0.1:8017
+	}
+	handle /api/template* {
+		reverse_proxy 127.0.0.1:8019
+	}
+	handle /api/email* {
+		reverse_proxy 127.0.0.1:8022
+	}
+	handle /api/campaigns* {
+		reverse_proxy 127.0.0.1:8027
+	}
 	handle /app/* {
 		reverse_proxy 127.0.0.1:8030
 	}

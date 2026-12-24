@@ -1,5 +1,5 @@
-# One image with what the web inbox and the phone app need: accounts, domains,
-# API keys, inbox, mail and the dashboard. Build it from the repository root.
+# One image with the dashboard and every backend service except file uploads
+# and the mail server. Build it from the repository root.
 FROM docker.io/library/caddy:2-alpine AS caddy
 
 FROM --platform=$BUILDPLATFORM docker.io/oven/bun:1.4.5 AS builder
@@ -8,9 +8,10 @@ ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
 COPY . .
 RUN NODE_ENV=development bun install --frozen-lockfile
 RUN mkdir -p /out/services && \
-	for name in auth domain api-key inbox mail; do \
+	for name in auth domain api-key inbox mail webhook contacts logs workflow template email campaigns; do \
 		(cd apps/backend/$name && bun build src/index.ts --target=bun \
 			--minify-syntax --minify-whitespace \
+			--external 'chromium-bidi/*' \
 			--define 'process.env.NODE_ENV="production"' \
 			--outfile /out/services/$name.js) || exit 1; \
 	done && \

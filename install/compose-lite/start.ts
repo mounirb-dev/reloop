@@ -10,6 +10,7 @@ const env = {
 	ADMIN_SETUP_KEY_FILE: `${state}/admin-setup.key`,
 	RELOOP_ENV_FILE: `${state}/instance.env`,
 	SELF_HOSTED: "true",
+	MAIL_INTERNAL_BASE_URL: "http://127.0.0.1:8015",
 };
 
 let stopping = false;
@@ -83,6 +84,13 @@ const services = {
 	"api-key": "8012",
 	mail: "8015",
 	inbox: "8028",
+	webhook: "8013",
+	contacts: "8014",
+	logs: "8016",
+	workflow: "8017",
+	template: "8019",
+	email: "8022",
+	campaigns: "8027",
 	"app-updates": "8030",
 };
 for (const [name, PORT] of Object.entries(services)) {
