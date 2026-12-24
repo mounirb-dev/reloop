@@ -1,6 +1,6 @@
 /**
- * Keeps the secret that opens this user's mailbox keys for as long as they stay
- * signed in. It is stored encrypted under a key the browser will not export,
+ * Keeps the secret that opens this user's mailbox keys, and what it opened, for
+ * as long as they stay signed in. Everything is stored encrypted under a key the browser will not export,
  * tied to the current session, and removed on lock or sign-out.
  */
 import { authClient } from "@reloop/auth/client";
@@ -45,10 +45,10 @@ async function currentSessionId(): Promise<string | null> {
 	return data?.session.id ?? null;
 }
 
-export async function saveVaultSecret(secret: string): Promise<void> {
+/** Keeps `text` on this device until lock, sign-out or another session. */
+export async function saveSealed(name: string, text: string): Promise<void> {
 	const sessionId = await currentSessionId();
 	if (!sessionId) return;
-	memory = { sessionId, secret };
 	const key = await crypto.subtle.generateKey(
 		{ name: "AES-GCM", length: 256 },
 		false,
@@ -58,19 +58,18 @@ export async function saveVaultSecret(secret: string): Promise<void> {
 	const data = await crypto.subtle.encrypt(
 		{ name: "AES-GCM", iv },
 		key,
-		new TextEncoder().encode(secret),
+		new TextEncoder().encode(text),
 	);
 	const record: Record = { sessionId, key, iv, data };
-	await transaction("readwrite", (store) => store.put(record, RECORD));
+	await transaction("readwrite", (store) => store.put(record, name));
 }
 
-export async function loadVaultSecret(): Promise<string | null> {
+export async function loadSealed(name: string): Promise<string | null> {
 	try {
 		const sessionId = await currentSessionId();
 		if (!sessionId) return null;
-		if (memory?.sessionId === sessionId) return memory.secret;
 		const record = await transaction<Record | undefined>("readonly", (store) =>
-			store.get(RECORD),
+			store.get(name),
 		);
 		if (record?.sessionId !== sessionId) return null;
 		const plain = await crypto.subtle.decrypt(
@@ -78,17 +77,33 @@ export async function loadVaultSecret(): Promise<string | null> {
 			record.key,
 			record.data,
 		);
-		memory = { sessionId, secret: new TextDecoder().decode(plain) };
-		return memory.secret;
+		return new TextDecoder().decode(plain);
 	} catch {
 		return null;
 	}
 }
 
+export async function saveVaultSecret(secret: string): Promise<void> {
+	const sessionId = await currentSessionId();
+	if (!sessionId) return;
+	memory = { sessionId, secret };
+	await saveSealed(RECORD, secret);
+}
+
+export async function loadVaultSecret(): Promise<string | null> {
+	const sessionId = await currentSessionId().catch(() => null);
+	if (!sessionId) return null;
+	if (memory?.sessionId === sessionId) return memory.secret;
+	const secret = await loadSealed(RECORD);
+	if (secret) memory = { sessionId, secret };
+	return secret;
+}
+
+/** Drops the secret and everything else kept with it. */
 export async function clearVaultSecret(): Promise<void> {
 	memory = null;
 	try {
-		await transaction("readwrite", (store) => store.delete(RECORD));
+		await transaction("readwrite", (store) => store.clear());
 	} catch {
 		// Storage can be unavailable; there is nothing kept in that case.
 	}

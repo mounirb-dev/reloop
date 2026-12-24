@@ -1,7 +1,8 @@
 /**
- * Browser side of mailbox encryption. Unlocked private keys live only in this
- * module's memory: a reload locks every mailbox again, and nothing here ever
- * sends a passphrase or a decrypted key anywhere.
+ * Browser side of mailbox encryption. Unlocked private keys live in this
+ * module's memory; those the sign-in secret opens are also kept in the vault,
+ * because opening one takes seconds on a phone. Nothing here ever sends a
+ * passphrase or a decrypted key anywhere.
  */
 import {
 	decryptContent,
@@ -11,8 +12,10 @@ import {
 	isPgpMessage,
 	type MailContent,
 	type PrivateKey,
+	readUnlockedKey,
 	unlockPrivateKey,
 } from "@reloop/pgp";
+import { loadSealed, saveSealed } from "#/features/auth/vault";
 import { apiFetch } from "./api-fetch";
 import { getEncryptOnSend } from "./encrypt-preference";
 
@@ -28,7 +31,10 @@ export type MailboxKey =
 const unlocked = new Map<string, PrivateKey>();
 
 export const getUnlockedKey = (mailboxId: string) => unlocked.get(mailboxId);
-export const lockMailbox = (mailboxId: string) => unlocked.delete(mailboxId);
+export const lockMailbox = (mailboxId: string) => {
+	unlocked.delete(mailboxId);
+	openedBodies.clear();
+};
 
 /** Always asks the server, and throws if it cannot, so callers fail closed. */
 export async function fetchMailboxKey(mailboxId: string): Promise<MailboxKey> {
@@ -69,6 +75,30 @@ export async function unlockMailbox(
 	);
 }
 
+const keyRecord = (mailboxId: string, fingerprint: string) =>
+	`key:${mailboxId}:${fingerprint}`;
+
+/**
+ * Open a mailbox with the sign-in secret, or straight from the vault when that
+ * was done before. One with its own passphrase is never kept, and stays locked.
+ */
+export async function unlockWithVault(
+	mailboxId: string,
+	key: { encryptedPrivateKey: string; fingerprint: string },
+	secret: string,
+) {
+	const record = keyRecord(mailboxId, key.fingerprint);
+	const kept = await loadSealed(record);
+	const ready = kept && (await readUnlockedKey(kept).catch(() => null));
+	if (ready) {
+		unlocked.set(mailboxId, ready);
+		return;
+	}
+	const opened = await unlockPrivateKey(key.encryptedPrivateKey, secret);
+	unlocked.set(mailboxId, opened);
+	void saveSealed(record, opened.armor()).catch(() => {});
+}
+
 export const bareAddress = (value: string) =>
 	(value.match(/<([^<>]+)>/)?.[1] ?? value).trim().toLowerCase();
 
@@ -93,6 +123,7 @@ export async function listContactKeys() {
 }
 
 export async function saveContactKey(email: string, publicKey: string) {
+	senderKeys.clear();
 	const res = await apiFetch("/api/inbox/v1/pgp/contacts", {
 		method: "PUT",
 		headers: { "Content-Type": "application/json" },
@@ -105,6 +136,7 @@ export async function saveContactKey(email: string, publicKey: string) {
 }
 
 export async function deleteContactKey(email: string) {
+	senderKeys.clear();
 	const res = await apiFetch(
 		`/api/inbox/v1/pgp/contacts?email=${encodeURIComponent(email)}`,
 		{ method: "DELETE" },
@@ -225,6 +257,48 @@ type ThreadMessageLike = {
 
 export type Encryption = "verified" | "unsigned" | "unverified" | "failed";
 
+type Opened = Awaited<ReturnType<typeof decryptContent>>;
+
+const REMEMBER_KEYS_MS = 10 * 60_000;
+const senderKeys = new Map<string, { publicKey?: string; until: number }>();
+
+/** Senders' keys, asking the server only about those not seen lately. */
+async function lookupSenders(emails: string[]) {
+	const now = Date.now();
+	const unknown = emails.filter((e) => (senderKeys.get(e)?.until ?? 0) < now);
+	if (unknown.length) {
+		const found = await lookupPublicKeys(unknown);
+		for (const email of unknown) {
+			senderKeys.set(email, {
+				publicKey: found.get(email)?.publicKey,
+				until: now + REMEMBER_KEYS_MS,
+			});
+		}
+	}
+	return new Map(emails.map((e) => [e, senderKeys.get(e)?.publicKey]));
+}
+
+const MAX_OPENED = 200;
+const openedBodies = new Map<string, Promise<Opened>>();
+
+/** Each message is decrypted once per page load; memory only. */
+function openBody(
+	mailboxId: string,
+	body: string,
+	key: PrivateKey,
+	publicKey: string | undefined,
+) {
+	const id = [mailboxId, publicKey ?? "", body].join("\n");
+	const known = openedBodies.get(id);
+	if (known) return known;
+	const opening = decryptContent(body, key, publicKey ? [publicKey] : []);
+	openedBodies.set(id, opening);
+	opening.catch(() => openedBodies.delete(id));
+	const [oldest] = openedBodies.keys();
+	if (openedBodies.size > MAX_OPENED && oldest) openedBodies.delete(oldest);
+	return opening;
+}
+
 /** Replace encrypted bodies with their plaintext, in memory only. */
 export async function openMessages<T extends ThreadMessageLike>(
 	mailboxId: string,
@@ -234,7 +308,7 @@ export async function openMessages<T extends ThreadMessageLike>(
 	const sender = (m: T) => bareAddress(m.email?.fromEmail || m.fromEmail || "");
 	const sealed = messages.filter((m) => isPgpMessage(m.email?.textBody));
 	const senders = sealed.length
-		? await lookupPublicKeys([...new Set(sealed.map(sender))]).catch(() => null)
+		? await lookupSenders([...new Set(sealed.map(sender))]).catch(() => null)
 		: null;
 
 	return Promise.all(
@@ -243,11 +317,11 @@ export async function openMessages<T extends ThreadMessageLike>(
 			if (!message.email || !isPgpMessage(body)) return message;
 			try {
 				if (!key) throw new Error("locked");
-				const publicKey = senders?.get(sender(message))?.publicKey;
-				const out = await decryptContent(
+				const out = await openBody(
+					mailboxId,
 					body as string,
 					key,
-					publicKey ? [publicKey] : [],
+					senders?.get(sender(message)),
 				);
 				return {
 					...message,

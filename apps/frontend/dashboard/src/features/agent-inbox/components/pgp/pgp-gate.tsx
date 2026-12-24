@@ -17,6 +17,7 @@ import {
 	lockMailbox,
 	type MailboxKey,
 	unlockMailbox,
+	unlockWithVault,
 } from "#/features/agent-inbox/lib/pgp-session";
 import type { AgentMailbox } from "#/features/agent-inbox/types";
 import { AuthCard, AuthCardHeader } from "#/features/auth/auth-card";
@@ -60,9 +61,7 @@ export function PgpGate({
 			const secret = await loadVaultSecret();
 			if (next.enabled && secret && !getUnlockedKey(mailbox.id)) {
 				// A mailbox with its own passphrase simply stays locked.
-				await unlockMailbox(mailbox.id, next.encryptedPrivateKey, secret).catch(
-					() => {},
-				);
+				await unlockWithVault(mailbox.id, next, secret).catch(() => {});
 			}
 			if (stale) return;
 			setVaultSecret(secret);
@@ -115,7 +114,7 @@ export function PgpGate({
 					} catch {
 						const secret = await confirmPassword(accountEmail, typed);
 						if (!secret) throw new Error("Wrong password");
-						await unlockMailbox(mailbox.id, key.encryptedPrivateKey, secret);
+						await unlockWithVault(mailbox.id, key, secret);
 					}
 					rerender((n) => n + 1);
 				}}

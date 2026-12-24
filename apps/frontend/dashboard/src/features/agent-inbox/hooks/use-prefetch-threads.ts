@@ -1,5 +1,9 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
+import {
+	getUnlockedKey,
+	openMessages,
+} from "#/features/agent-inbox/lib/pgp-session";
 import { fetchJson, swrKey } from "#/features/agent-inbox/lib/use-swr-compat";
 import type { InboundThread } from "#/features/agent-inbox/types";
 
@@ -35,8 +39,11 @@ export function usePrefetchThreads(threads: InboundThread[]) {
 				gcTime: KEEP_MS,
 				retry: false,
 			});
-			if (queryClient.getQueryState(queryKey)?.status !== "success") {
+			const state = queryClient.getQueryState<{ messages?: any[] }>(queryKey);
+			if (state?.status !== "success") {
 				fetched.current.delete(url);
+			} else if (state.data?.messages && getUnlockedKey(thread.mailboxId)) {
+				await openMessages(thread.mailboxId, state.data.messages);
 			}
 		},
 		[queryClient],

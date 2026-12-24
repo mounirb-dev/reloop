@@ -87,6 +87,13 @@ export async function unlockPrivateKey(
 	});
 }
 
+/** Reads back `PrivateKey.armor()` of an unlocked key. */
+export async function readUnlockedKey(armoredKey: string): Promise<PrivateKey> {
+	const key = await openpgp.readPrivateKey({ armoredKey });
+	if (!key.isDecrypted()) throw new Error("The key is still locked");
+	return key;
+}
+
 /**
  * Validate an uploaded key pair. Rejects a private key that is not
  * passphrase-protected, so the server can never end up holding a usable one.
