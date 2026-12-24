@@ -40,7 +40,10 @@ id reloop-sender >/dev/null 2>&1 ||
 install -d -o reloop-sender -g reloop-sender -m 700 "$STATE"
 install -d -m 755 "$(dirname "$APP")"
 install -m 755 "$work/reloop-sender-$ARCH" "$APP"
-printf 'SENDER_HOST=%s\nSENDER_STATE=%s\n' "$HOST" "$STATE" >"$ENV_FILE"
+# Other settings in the file stay as they are.
+touch "$ENV_FILE"
+sed -i '/^SENDER_HOST=/d; /^SENDER_STATE=/d' "$ENV_FILE"
+printf 'SENDER_HOST=%s\nSENDER_STATE=%s\n' "$HOST" "$STATE" >>"$ENV_FILE"
 
 # The command people type: the same program, as its own user.
 cat >/usr/local/bin/reloop-sender <<EOF

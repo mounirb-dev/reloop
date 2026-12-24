@@ -75,6 +75,8 @@ jobs:
           # Updating keeps the settings and still answers.
           sudo SENDER_FILES="file://$PWD/sender/out" sh sender/install.sh
           sudo reloop-sender domain list | grep -x example.com
+          test "$(curl -sk https://127.0.0.1/health)" = ok
+          sudo grep -q SENDER_TLS_CERT /etc/reloop-sender.env
       - uses: actions/upload-artifact@v4
         with:
           name: reloop-sender-${{ matrix.arch }}
