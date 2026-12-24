@@ -111,7 +111,7 @@ export const StatusTimeline = ({ domain }: StatusTimelineProps) => {
 	};
 
 	return (
-		<div className="relative flex h-[176px] w-full items-center justify-start rounded-3xl border border-stroke-soft-100 bg-bg-white-0 py-6 pr-8 pb-5 pl-6 transition-all hover:border-stroke-soft-200 dark:border-stroke-soft-100/50 dark:bg-bg-white-0/5">
+		<div className="relative flex h-[176px] w-full items-center justify-start overflow-x-auto rounded-3xl border border-stroke-soft-100 bg-bg-white-0 px-3 py-6 pb-5 transition-all hover:border-stroke-soft-200 sm:pr-8 sm:pl-6 dark:border-stroke-soft-100/50 dark:bg-bg-white-0/5">
 			<div className="flex w-full max-w-2xl items-start justify-start">
 				{steps.map((step, index) => {
 					const state = getStepState(step.number);
@@ -121,7 +121,7 @@ export const StatusTimeline = ({ domain }: StatusTimelineProps) => {
 						<div className="flex cursor-default flex-col items-center gap-1 text-center">
 							<span
 								className={cn(
-									"whitespace-nowrap rounded-md px-2 py-1 font-semibold text-xs transition-colors duration-300",
+									"rounded-md px-2 py-1 font-semibold text-xs transition-colors duration-300 sm:whitespace-nowrap",
 									getBadgeStyles(state),
 								)}
 							>
@@ -129,7 +129,7 @@ export const StatusTimeline = ({ domain }: StatusTimelineProps) => {
 							</span>
 							<div className="flex h-4 items-center justify-center">
 								{timeLabel ? (
-									<span className="whitespace-nowrap font-medium text-text-soft-400 text-xs">
+									<span className="font-medium text-[10px] text-text-soft-400 sm:whitespace-nowrap sm:text-xs">
 										{timeLabel}
 									</span>
 								) : (
@@ -141,7 +141,7 @@ export const StatusTimeline = ({ domain }: StatusTimelineProps) => {
 
 					return (
 						<Fragment key={step.number}>
-							<div className="flex min-w-[90px] flex-col items-center">
+							<div className="flex min-w-0 flex-col items-center sm:min-w-[90px]">
 								<div className="flex flex-col items-center gap-2">
 									<div
 										className={cn(
@@ -164,7 +164,7 @@ export const StatusTimeline = ({ domain }: StatusTimelineProps) => {
 								</div>
 							</div>
 							{index < steps.length - 1 && (
-								<div className="mt-5 h-0 w-24 flex-none border-stroke-soft-100 border-t-[1.5px] border-dashed dark:border-neutral-800" />
+								<div className="mt-5 h-0 min-w-2 flex-1 border-stroke-soft-100 border-t-[1.5px] border-dashed sm:w-24 sm:flex-none dark:border-neutral-800" />
 							)}
 						</Fragment>
 					);
@@ -175,11 +175,11 @@ export const StatusTimeline = ({ domain }: StatusTimelineProps) => {
 };
 
 export const StatusTimelineSkeleton = () => (
-	<div className="relative flex h-[176px] w-full items-center justify-start rounded-3xl border border-stroke-soft-100 bg-bg-white-0 py-6 pr-8 pb-5 pl-6 dark:border-stroke-soft-100/50 dark:bg-bg-white-0/5">
+	<div className="relative flex h-[176px] w-full items-center justify-start overflow-x-auto rounded-3xl border border-stroke-soft-100 bg-bg-white-0 px-3 py-6 pb-5 sm:pr-8 sm:pl-6 dark:border-stroke-soft-100/50 dark:bg-bg-white-0/5">
 		<div className="flex w-full max-w-2xl items-start justify-start">
 			{[1, 2, 3].map((step, index) => (
 				<Fragment key={step}>
-					<div className="flex min-w-[90px] flex-col items-center">
+					<div className="flex min-w-0 flex-col items-center sm:min-w-[90px]">
 						<div className="flex flex-col items-center gap-2">
 							<Skeleton className="h-10 w-10 rounded-[10px]" />
 							<div className="flex flex-col items-center gap-1">
@@ -189,7 +189,7 @@ export const StatusTimelineSkeleton = () => (
 						</div>
 					</div>
 					{index < 2 && (
-						<div className="mt-5 h-0 w-24 flex-none border-stroke-soft-100 border-t-[1.5px] border-dashed dark:border-neutral-800" />
+						<div className="mt-5 h-0 min-w-2 flex-1 border-stroke-soft-100 border-t-[1.5px] border-dashed sm:w-24 sm:flex-none dark:border-neutral-800" />
 					)}
 				</Fragment>
 			))}

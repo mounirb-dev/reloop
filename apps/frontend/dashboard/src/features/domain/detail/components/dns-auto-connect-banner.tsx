@@ -93,7 +93,7 @@ function AutoPopulateBanner({
 
 	return (
 		<div className="overflow-hidden rounded-2xl border border-stroke-soft-100 bg-bg-weak-50/30 p-4 dark:border-stroke-soft-100/40">
-			<div className="flex items-center justify-between gap-6">
+			<div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
 				<div className="flex gap-4">
 					<ProviderIcon provider={provider} />
 					<div className="space-y-1">

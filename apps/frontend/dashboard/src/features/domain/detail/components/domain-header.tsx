@@ -31,7 +31,7 @@ export function DomainHeader({
 			<div className="pb-6">
 				<AnimatedBackButton fallbackHref="/domain" />
 			</div>
-			<div className="flex items-center justify-between">
+			<div className="flex flex-wrap items-center justify-between gap-4">
 				<div>
 					{isLoading ? (
 						<div className="flex items-center gap-3">
