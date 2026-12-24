@@ -5,6 +5,10 @@ import {
 	completePairingController,
 	startPairingController,
 } from "./devices.controllers";
+import {
+	deletePushTokenController,
+	savePushTokenController,
+} from "./push-token.controllers";
 
 const pairingResponse = t.Object({
 	pair_url: t.String(),
@@ -56,6 +60,40 @@ const pairingStart = new Elysia()
 		{ auth: true, rateLimit: true, response: { 200: pairingResponse } },
 	);
 
+const pushToken = new Elysia()
+	.use(authMiddleware)
+	.use(
+		rateLimitPlugin({ max: 30, windowSeconds: 60, namespace: "device-push" }),
+	)
+	.post(
+		"/devices/push-token",
+		({ organizationId, userId, body }) =>
+			savePushTokenController({
+				organizationId,
+				userId,
+				pushToken: body.pushToken,
+			}),
+		{
+			auth: true,
+			rateLimit: true,
+			body: t.Object({
+				pushToken: t.String({ minLength: 1, maxLength: 4096 }),
+			}),
+			response: { 200: t.Object({ ok: t.Literal(true) }) },
+		},
+	)
+	.delete(
+		"/devices/push-token",
+		({ organizationId, userId }) =>
+			deletePushTokenController({ organizationId, userId }),
+		{
+			auth: true,
+			rateLimit: true,
+			response: { 200: t.Object({ ok: t.Literal(true) }) },
+		},
+	);
+
 export const deviceRoutes = new Elysia({ name: "DeviceRoutes" })
 	.use(pairingCompletion)
-	.use(pairingStart);
+	.use(pairingStart)
+	.use(pushToken);
