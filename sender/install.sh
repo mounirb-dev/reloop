@@ -1,14 +1,16 @@
 #!/bin/sh
 # Installs reloop-sender on a Linux server with systemd, or updates it.
 #
-#   curl -fsSL <this file> | sudo sh -s -- send.example.com example.com
+#   curl -fsSL <this file> | sudo sh -s -- send.example.com example.com 203.0.113.7
 #
-# The first name is this server's, the second the domain mail is sent from.
+# This server's name, the domain mail is sent from, and the address of the Reloop
+# that uses it. With the address, a firewall closes everything else.
 set -eu
 
 REPO=${SENDER_REPO:-mounirb-dev/reloop}
 HOST=${1:-}
 DOMAIN=${2:-}
+RELOOP_IP=${3:-}
 APP=/usr/local/lib/reloop-sender/reloop-sender
 STATE=/var/lib/reloop-sender
 ENV_FILE=/etc/reloop-sender.env
@@ -33,6 +35,7 @@ trap 'rm -rf "$work"' EXIT
 url="${SENDER_FILES:-https://github.com/$REPO/releases/download/sender}/reloop-sender-$ARCH"
 curl -fsSL "$url" -o "$work/reloop-sender-$ARCH"
 curl -fsSL "$url.sha256" -o "$work/sum"
+curl -fsSL "${url%/*}/firewall.sh" -o "$work/firewall.sh"
 (cd "$work" && sha256sum -c --quiet sum) || fail "The download is damaged."
 
 id reloop-sender >/dev/null 2>&1 ||
@@ -40,6 +43,7 @@ id reloop-sender >/dev/null 2>&1 ||
 install -d -o reloop-sender -g reloop-sender -m 700 "$STATE"
 install -d -m 755 "$(dirname "$APP")"
 install -m 755 "$work/reloop-sender-$ARCH" "$APP"
+install -m 755 "$work/firewall.sh" "$(dirname "$APP")/firewall.sh"
 # Other settings in the file stay as they are.
 touch "$ENV_FILE"
 sed -i '/^SENDER_HOST=/d; /^SENDER_STATE=/d' "$ENV_FILE"
@@ -49,6 +53,7 @@ printf 'SENDER_HOST=%s\nSENDER_STATE=%s\n' "$HOST" "$STATE" >>"$ENV_FILE"
 cat >/usr/local/bin/reloop-sender <<EOF
 #!/bin/sh
 [ "\$(id -u)" = 0 ] || exec sudo "\$0" "\$@"
+[ "\${1:-}" != firewall ] || { shift; exec $(dirname "$APP")/firewall.sh "\$@"; }
 set -a; . $ENV_FILE; set +a
 cd $STATE && exec runuser -u reloop-sender -- $APP "\$@"
 EOF
@@ -146,6 +151,13 @@ if [ -n "$DOMAIN" ]; then
 	if key=$(reloop-sender key add reloop 2>/dev/null); then
 		printf '\nKey for Reloop, shown only now:\n%s\n' "$key"
 	fi
+fi
+# An update refreshes the rules and keeps the addresses.
+RELOOP_IP=${RELOOP_IP:-$(sed -n 's/^SENDER_ALLOW=//p' "$ENV_FILE")}
+if [ -n "$RELOOP_IP" ]; then
+	command -v nft >/dev/null 2>&1 || { apt-get update -q && apt-get install -yq nftables; } >/dev/null 2>&1 || true
+	echo
+	reloop-sender firewall on "$RELOOP_IP" || echo "The firewall is NOT on." >&2
 fi
 echo
 echo "When the DNS records are in place, run: reloop-sender check"

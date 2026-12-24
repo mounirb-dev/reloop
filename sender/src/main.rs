@@ -14,7 +14,7 @@ use hickory_resolver::TokioResolver;
 use rustls::ServerConfig;
 use rustls_acme::{AcmeConfig, caches::DirCache, is_tls_alpn_challenge};
 use std::{
-    net::Ipv4Addr,
+    net::{IpAddr, Ipv4Addr},
     os::fd::FromRawFd,
     path::{Path, PathBuf},
     sync::{
@@ -49,11 +49,17 @@ pub struct App {
     wake: Arc<Notify>,
     tls: Arc<ServerConfig>,
     memory: Semaphore,
+    /// Who may use the service. Empty: anyone with a key.
+    allow: Vec<IpAddr>,
     open: AtomicUsize,
     active: AtomicI64,
 }
 
 impl App {
+    fn allows(&self, peer: IpAddr) -> bool {
+        self.allow.is_empty() || peer.is_loopback() || self.allow.contains(&peer)
+    }
+
     /// Waits until `bytes` fit in what messages may use together.
     async fn room(&self, bytes: usize) -> Option<SemaphorePermit<'_>> {
         let kb = (bytes / 1024 + 1).min(MEMORY_KB) as u32;
@@ -185,7 +191,10 @@ async fn serve() -> Result<(), Error> {
     tls.alpn_protocols = vec![b"http/1.1".to_vec()];
     let https_tls = Arc::new(tls);
 
+    let allow = std::env::var("SENDER_ALLOW").unwrap_or_default();
+    let allow = allow.split(',').map(str::trim).filter(|ip| !ip.is_empty());
     let app = Arc::new(App {
+        allow: allow.map(str::parse).collect::<Result<_, _>>()?,
         host: host.clone(),
         store: store.clone(),
         wake: Arc::new(Notify::new()),
@@ -202,9 +211,10 @@ async fn serve() -> Result<(), Error> {
     let mut stop = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
     loop {
         tokio::select! {
-            Ok((stream, _)) = https.accept() => {
+            Ok((stream, peer)) = https.accept() => {
                 let busy = Busy::new(&app);
-                let (router, tls, challenge) = (router.clone(), https_tls.clone(), challenge.clone());
+                let (router, challenge) = (router.clone(), challenge.clone());
+                let tls = app.allows(peer.ip()).then(|| https_tls.clone());
                 tokio::spawn(async move {
                     let _busy = busy;
                     let _ = tokio::time::timeout(
@@ -213,7 +223,10 @@ async fn serve() -> Result<(), Error> {
                     ).await;
                 });
             }
-            Ok((stream, _)) = submission.accept() => {
+            Ok((stream, peer)) = submission.accept() => {
+                if !app.allows(peer.ip()) {
+                    continue;
+                }
                 let busy = Busy::new(&app);
                 let app = app.clone();
                 tokio::spawn(async move {
@@ -237,7 +250,7 @@ async fn serve() -> Result<(), Error> {
 async fn http(
     stream: TcpStream,
     router: axum::Router,
-    tls: Arc<ServerConfig>,
+    tls: Option<Arc<ServerConfig>>,
     challenge: Option<Arc<ServerConfig>>,
 ) -> Result<(), Error> {
     let start = tokio_rustls::LazyConfigAcceptor::new(Default::default(), stream).await?;
@@ -248,6 +261,8 @@ async fn http(
         tokio::io::AsyncWriteExt::shutdown(&mut stream).await?;
         return Ok(());
     }
+    // Everyone else is hung up on before seeing even the certificate.
+    let Some(tls) = tls else { return Ok(()) };
     let stream = start.into_stream(tls).await?;
     hyper::server::conn::http1::Builder::new()
         .timer(hyper_util::rt::TokioTimer::new())
@@ -327,6 +342,7 @@ reloop-sender domain remove <domain>
 reloop-sender domain list
 reloop-sender key add <name>        create a key; it is shown once
 reloop-sender key remove <name>
+reloop-sender firewall on <address> let in only your Reloop; also off, status
 reloop-sender check                 test port 25, reverse DNS, SPF and DKIM";
 
 #[tokio::main(flavor = "current_thread")]

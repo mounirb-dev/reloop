@@ -25,12 +25,32 @@ seconds without work. **While idle it uses no memory at all.** Messages may use
 
    ```sh
    curl -fsSL https://raw.githubusercontent.com/mounirb-dev/reloop/claude/trusting-noether-h1bata/sender/install.sh |
-     sudo sh -s -- send.example.com example.com
+     sudo sh -s -- send.example.com example.com 203.0.113.7
    ```
+
+   The last address is your Reloop's. Run `curl -4 ifconfig.me` on that server to
+   see it.
 
 4. Add the DNS records it prints, then run `reloop-sender check`.
 
 Running it again without arguments updates the program.
+
+## Firewall
+
+Given the address of your Reloop, the installer closes everything that comes in
+except mail from that address and SSH. Other mail servers never need to connect
+here, because this one connects to them. Two things stay reachable:
+
+- **SSH**, at six new connections a minute from each address.
+- **Port 443**, at 30 a minute in all, because Let's Encrypt checks the
+  certificate from addresses it does not publish. The program hangs up on
+  everyone else.
+
+```sh
+sudo reloop-sender firewall on 203.0.113.7   # change who may use it
+sudo reloop-sender firewall status
+sudo reloop-sender firewall off
+```
 
 ## Use it from Reloop
 
