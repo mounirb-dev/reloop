@@ -15,7 +15,9 @@ type MutatorCallback<T> = (
 	current?: T,
 ) => T | undefined | Promise<T | undefined>;
 
-async function defaultFetcher<T>(url: string): Promise<T> {
+export const swrKey = (key: string) => ["agent-inbox", key] as const;
+
+export async function fetchJson<T>(url: string): Promise<T> {
 	const res = await apiFetch(url);
 	if (!res.ok) {
 		throw new Error(`Request failed (${res.status}): ${url}`);
@@ -39,7 +41,7 @@ export function useSWR<T = unknown>(
 	maybeOptions?: SwrOptions,
 ) {
 	const queryClient = useQueryClient();
-	const queryKey = ["agent-inbox", key ?? ""] as const;
+	const queryKey = swrKey(key ?? "");
 
 	const fetcher = isFetcher<T>(fetcherOrOptions) ? fetcherOrOptions : null;
 	const options: SwrOptions | undefined = isFetcher<T>(fetcherOrOptions)
@@ -53,7 +55,7 @@ export function useSWR<T = unknown>(
 			if (fetcher) {
 				return fetcher(url);
 			}
-			return defaultFetcher<T>(url);
+			return fetchJson<T>(url);
 		},
 		enabled: !!key,
 		refetchOnWindowFocus: options?.revalidateOnFocus ?? true,

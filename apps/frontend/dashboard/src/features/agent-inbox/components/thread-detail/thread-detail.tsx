@@ -15,6 +15,7 @@ import {
 import { useHotkeys } from "react-hotkeys-hook";
 import { LoadingDot } from "#/features/agent-inbox/components/shared/loading-dot";
 import { useOpenedMessages } from "#/features/agent-inbox/hooks/use-opened-messages";
+import { threadUrl } from "#/features/agent-inbox/hooks/use-prefetch-threads";
 import { isEncryptedMailbox } from "#/features/agent-inbox/lib/api-fetch";
 import { extractBareEmail } from "#/features/agent-inbox/lib/email-address";
 import { sealOutgoing } from "#/features/agent-inbox/lib/pgp-session";
@@ -245,15 +246,10 @@ export const ThreadDetail = ({
 		data: threadData,
 		mutate: mutateThread,
 		isLoading: isLoadingThread,
-	} = useSWR<any>(
-		thread?.threadId || thread?.id
-			? `/api/inbox/v1/threads/${thread.threadId || thread.id}`
-			: null,
-		{
-			revalidateOnFocus: false,
-			keepPreviousData: false,
-		},
-	);
+	} = useSWR<any>(thread?.threadId || thread?.id ? threadUrl(thread) : null, {
+		revalidateOnFocus: false,
+		keepPreviousData: false,
+	});
 
 	const threadDataMatches =
 		!!(thread?.threadId || thread?.id) &&

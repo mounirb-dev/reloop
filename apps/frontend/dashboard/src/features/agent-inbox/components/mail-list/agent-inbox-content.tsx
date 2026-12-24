@@ -23,6 +23,7 @@ import { SectionError } from "#/features/agent-inbox/components/shared/section-e
 import { useInboxSidebar } from "#/features/agent-inbox/components/sidebar/inbox-sidebar-context";
 import { ThreadDetail } from "#/features/agent-inbox/components/thread-detail";
 import { useInboxUndo } from "#/features/agent-inbox/hooks/use-inbox-undo";
+import { usePrefetchThreads } from "#/features/agent-inbox/hooks/use-prefetch-threads";
 import type {
 	AgentMailbox,
 	BatchThreadAction,
@@ -159,6 +160,8 @@ export const AgentInboxContent = ({
 		);
 		return showInboxTabs ? applyInboxViewFilter(searched, activeTab) : searched;
 	}, [groupedThreads, searchQuery, filterParam, showInboxTabs, activeTab]);
+
+	const prefetchThread = usePrefetchThreads(filteredThreads);
 
 	const tabCounts = useMemo(() => {
 		if (!showInboxTabs) return undefined;
@@ -750,7 +753,11 @@ export const AgentInboxContent = ({
 							resetNavigation();
 						}}
 						focusedIndex={focusedIndex}
-						onMouseEnterRow={handleMouseEnter}
+						onMouseEnterRow={(id) => {
+							handleMouseEnter(id);
+							const thread = findThreadByListId(filteredThreads, id);
+							if (thread) void prefetchThread(thread);
+						}}
 						searchQuery={searchQuery}
 						onReply={(t) => openThreadComposer(t, "reply")}
 						onReplyAll={(t) => openThreadComposer(t, "replyAll")}
