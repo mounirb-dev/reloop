@@ -6,7 +6,10 @@ import {
 	addDomainsController,
 	awsCallbackController,
 	cloudflareCallbackController,
+	cloudflareDomainsController,
 	disconnectController,
+	receiveWithCloudflareController,
+	saveCloudflareTokenController,
 	startAwsController,
 	startCloudflareController,
 	statusController,
@@ -63,6 +66,35 @@ const account = new Elysia()
 		({ organizationId, userId }) =>
 			startCloudflareController({ organizationId, userId }),
 		{ auth: true, rateLimit: true },
+	)
+	.post(
+		"/integrations/cloudflare/token",
+		({ body, organizationId, userId }) =>
+			saveCloudflareTokenController({ organizationId, userId }, body.token),
+		{
+			auth: true,
+			rateLimit: true,
+			body: t.Object({ token: t.String({ pattern: "^[\\w-]{20,200}$" }) }),
+		},
+	)
+	.get(
+		"/integrations/cloudflare/domains",
+		({ organizationId, userId }) =>
+			cloudflareDomainsController({ organizationId, userId }),
+		{ auth: true, rateLimit: true },
+	)
+	.post(
+		"/integrations/cloudflare/receive",
+		({ body, organizationId, userId }) =>
+			receiveWithCloudflareController({ organizationId, userId }, body),
+		{
+			auth: true,
+			rateLimit: true,
+			body: t.Object({
+				domain: t.String({ minLength: 4, maxLength: 253 }),
+				replace: t.Optional(t.Boolean()),
+			}),
+		},
 	)
 	.delete(
 		"/integrations/:provider",

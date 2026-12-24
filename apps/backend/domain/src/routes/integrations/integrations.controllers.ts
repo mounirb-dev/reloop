@@ -11,9 +11,15 @@ import {
 	cloudflareOAuthClient,
 	cloudflareToken,
 } from "@reloop/domain/lib/cloudflare-oauth";
+import {
+	listZones,
+	receiveThroughCloudflare,
+} from "@reloop/domain/lib/cloudflare-receiving";
 import { redis } from "@reloop/domain/lib/redis";
+import { ensureReceivingMxRecord } from "@reloop/domain/utils/ensure-receiving-mx";
 import { and, eq, isNull } from "drizzle-orm";
 import { createError } from "evlog";
+import { createDomainController } from "../domain/create-domain/create-domain.controllers";
 import { connectAmazonSesController } from "../smtp-provider/connect-amazon-ses/connect-amazon-ses.controllers";
 import { encryptSmtpPassword } from "../smtp-provider/create-smtp-provider/create-smtp-provider.controllers";
 
@@ -23,6 +29,8 @@ type Provider = "aws" | "cloudflare";
 const TTL_SECONDS = 30 * 60;
 const AWS_STATE = "connect-aws:";
 const CF_STATE = "connect-cf:";
+/** Marks a pasted API token, as opposed to an OAuth refresh token. */
+const CF_API_TOKEN = "api-token";
 
 const baseUrl = () => domainConfig.BASE_URL.replace(/\/+$/, "");
 const awsRegion = () => process.env.AWS_CONNECT_REGION || "eu-west-1";
@@ -128,6 +136,7 @@ export async function statusController({ organizationId }: Owner) {
 		cloudflare: {
 			available: Boolean(cloudflareOAuthClient()),
 			connected: Boolean(cloudflare),
+			receiving: Boolean(process.env.CLOUDFLARE_INBOUND_SECRET),
 		},
 		domains,
 	};
@@ -211,6 +220,7 @@ async function cloudflareAccessToken(
 ): Promise<string | undefined> {
 	const client = cloudflareOAuthClient();
 	const row = await findConnection(organizationId, "cloudflare");
+	if (row?.keyId === CF_API_TOKEN) return decryptSecretStrict(row.secretEnc);
 	if (!client || !row) return undefined;
 	const tokens = await cloudflareToken(client, {
 		grant_type: "refresh_token",
@@ -223,6 +233,93 @@ async function cloudflareAccessToken(
 		});
 	}
 	return tokens.accessToken;
+}
+
+export async function saveCloudflareTokenController(
+	{ organizationId }: Owner,
+	token: string,
+) {
+	assertAvailable();
+	const zones = await listZones(token).catch((error: Error) => {
+		throw fail(400, error.message);
+	});
+	if (!zones.length) throw fail(400, "That token cannot see any domain.");
+	await saveConnection(organizationId, "cloudflare", {
+		keyId: CF_API_TOKEN,
+		secret: token,
+	});
+	return { ok: true };
+}
+
+async function requireCloudflareToken(organizationId: string) {
+	assertAvailable();
+	const token = await cloudflareAccessToken(organizationId).catch(
+		() => undefined,
+	);
+	if (!token) throw fail(400, "Connect Cloudflare first.");
+	return token;
+}
+
+export async function cloudflareDomainsController({ organizationId }: Owner) {
+	const token = await requireCloudflareToken(organizationId);
+	const zones = await listZones(token).catch((error: Error) => {
+		throw fail(502, error.message);
+	});
+	return { domains: zones.map((z) => z.name).sort() };
+}
+
+/** One click: the domain in Reloop, and its mail coming in through Cloudflare. */
+export async function receiveWithCloudflareController(
+	{ organizationId, userId }: Owner,
+	body: { domain: string; replace?: boolean },
+) {
+	const token = await requireCloudflareToken(organizationId);
+	if (!process.env.CLOUDFLARE_INBOUND_SECRET) {
+		throw fail(400, "CLOUDFLARE_INBOUND_SECRET is not set on the server.");
+	}
+	const name = body.domain.trim().toLowerCase();
+	const find = () =>
+		db.query.domain.findFirst({
+			where: and(
+				eq(domainTable.domain, name),
+				eq(domainTable.organizationId, organizationId),
+				isNull(domainTable.deletedAt),
+			),
+			columns: { id: true },
+		});
+	let known = await find();
+	const result = await receiveThroughCloudflare(
+		token,
+		name,
+		body.replace ?? false,
+	).catch((error: Error) => {
+		throw fail(502, error.message);
+	});
+	if (result.status === "confirm") return result;
+
+	if (!known) {
+		await createDomainController({
+			organizationId,
+			userId,
+			domain: name,
+			click_tracking: false,
+			open_tracking: false,
+		} as Parameters<typeof createDomainController>[0]);
+		known = await find();
+	}
+	if (known) {
+		await db
+			.update(domainTable)
+			.set({ isSendingEmailEnabled: true, isReceivingEmailEnabled: true })
+			.where(eq(domainTable.id, known.id));
+		await ensureReceivingMxRecord({
+			domainId: known.id,
+			organizationId,
+			userId,
+			domain: name,
+		});
+	}
+	return result;
 }
 
 export async function addDomainsController({

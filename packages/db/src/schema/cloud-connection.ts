@@ -4,7 +4,8 @@ import { organization } from "./auth";
 /**
  * A cloud account the organization linked with one click (self-hosted).
  * aws: `keyId` is the access key id, `secretEnc` its secret.
- * cloudflare: `keyId` is empty, `secretEnc` the OAuth refresh token.
+ * cloudflare: `keyId` is empty and `secretEnc` the OAuth refresh token, or
+ *   `keyId` is "api-token" and `secretEnc` a pasted API token.
  * `secretEnc` is always written with `encryptSecretStrict`.
  */
 export const cloudConnection = pgTable(

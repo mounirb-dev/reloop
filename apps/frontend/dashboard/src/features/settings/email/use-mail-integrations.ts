@@ -7,7 +7,7 @@ const config = { withCredentials: true };
 
 export type MailIntegrations = {
 	aws: { available: boolean; connected: boolean; region: string };
-	cloudflare: { available: boolean; connected: boolean };
+	cloudflare: { available: boolean; connected: boolean; receiving: boolean };
 	domains: { domain: string; cloudflare: boolean }[];
 };
 
@@ -51,6 +51,44 @@ export function useDisconnect() {
 		mutationFn: async (provider: "aws" | "cloudflare") => {
 			await axios.delete(`${BASE}/${provider}`, config);
 		},
+	});
+}
+
+export function useSaveCloudflareToken() {
+	return useMutation({
+		mutationFn: async (token: string) => {
+			await axios.post(`${BASE}/cloudflare/token`, { token }, config);
+		},
+	});
+}
+
+export function useCloudflareDomains() {
+	return useQuery({
+		queryKey: ["cloudflare-domains"],
+		queryFn: async () =>
+			(
+				await axios.get<{ domains: string[] }>(
+					`${BASE}/cloudflare/domains`,
+					config,
+				)
+			).data.domains,
+	});
+}
+
+export type ReceiveResult =
+	| { status: "connected" }
+	| { status: "confirm"; current: string[] };
+
+export function useReceiveWithCloudflare() {
+	return useMutation({
+		mutationFn: async (body: { domain: string; replace?: boolean }) =>
+			(
+				await axios.post<ReceiveResult>(
+					`${BASE}/cloudflare/receive`,
+					body,
+					config,
+				)
+			).data,
 	});
 }
 

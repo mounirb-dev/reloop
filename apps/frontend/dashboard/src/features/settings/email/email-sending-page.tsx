@@ -7,6 +7,10 @@ import { toast } from "sonner";
 import { DOMAIN_RE } from "#/features/smtp/add/form-parts";
 import { apiErrorMessage } from "#/features/smtp/own-smtp/use-smtp-providers";
 import {
+	CloudflareReceiving,
+	CloudflareTokenForm,
+} from "./cloudflare-receiving";
+import {
 	useAddDomains,
 	useDisconnect,
 	useMailIntegrations,
@@ -104,9 +108,9 @@ export function EmailSendingPage() {
 	return (
 		<div className="space-y-4">
 			<div>
-				<h1 className="font-semibold text-title-h6">Email sending</h1>
+				<h1 className="font-semibold text-title-h6">Email</h1>
 				<p className="text-text-sub-600 text-xs">
-					Connect once. No keys to copy.
+					Connect once: sending and receiving are set up for you.
 				</p>
 			</div>
 
@@ -123,20 +127,25 @@ export function EmailSendingPage() {
 				{button("aws", aws, "Connect with AWS")}
 			</Card>
 
-			{/* Only offered when one of your domains is actually on Cloudflare. */}
-			{onCloudflare || cloudflare.connected ? (
+			{/* Only offered when it can be of use. */}
+			{onCloudflare || cloudflare.connected || cloudflare.receiving ? (
 				<Card
 					title="Cloudflare"
 					text={
 						cloudflare.connected
 							? "Connected. DNS records are added for you."
-							: cloudflare.available
-								? "Your domains use Cloudflare: connect to add DNS records for you."
-								: "Set the Cloudflare OAuth client on your server to enable this."
+							: "Connect it to receive mail and add DNS records for you."
 					}
 				>
-					{button("cloudflare", cloudflare, "Connect Cloudflare")}
+					{cloudflare.connected || cloudflare.available ? (
+						button("cloudflare", cloudflare, "Connect Cloudflare")
+					) : (
+						<CloudflareTokenForm onSaved={() => query.refetch()} />
+					)}
 				</Card>
+			) : null}
+			{cloudflare.connected && cloudflare.receiving ? (
+				<CloudflareReceiving />
 			) : null}
 
 			{aws.connected ? (

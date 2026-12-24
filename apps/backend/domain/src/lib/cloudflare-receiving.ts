@@ -1,0 +1,183 @@
+import { cloudflareApiBase } from "./cloudflare-email";
+
+/** The Worker that hands mail to Reloop: github.com/mounirb-dev/reloop-worker */
+const WORKER = process.env.CLOUDFLARE_INBOUND_WORKER || "reloop-worker";
+const MX_SUFFIX = ".mx.cloudflare.net";
+const SPF_INCLUDE = "include:_spf.mx.cloudflare.net";
+
+type DnsRecord = {
+	id: string;
+	type: string;
+	name: string;
+	content: string;
+	priority?: number;
+	ttl?: number;
+};
+type CatchAll = {
+	enabled?: boolean;
+	actions?: Array<{ type: string; value?: string[] }>;
+};
+
+async function call<T>(
+	token: string,
+	method: string,
+	path: string,
+	body?: unknown,
+): Promise<T> {
+	const response = await fetch(`${cloudflareApiBase()}${path}`, {
+		method,
+		headers: {
+			Authorization: `Bearer ${token}`,
+			"Content-Type": "application/json",
+			"User-Agent": "Reloop/1.0",
+		},
+		body: body === undefined ? undefined : JSON.stringify(body),
+		signal: AbortSignal.timeout(20_000),
+	});
+	const data = (await response.json().catch(() => null)) as {
+		success?: boolean;
+		errors?: Array<{ message?: string }>;
+		result?: T;
+	} | null;
+	if (!response.ok || data?.success === false) {
+		const detail = data?.errors?.map((e) => e.message).join("; ");
+		const hint =
+			response.status === 401 || response.status === 403
+				? " (check the token's permissions)"
+				: "";
+		throw new Error(
+			`Cloudflare answered ${response.status}${detail ? `: ${detail}` : ""}${hint}`,
+		);
+	}
+	return data?.result as T;
+}
+
+export async function listZones(
+	token: string,
+): Promise<Array<{ id: string; name: string }>> {
+	const zones: Array<{ id: string; name: string }> = [];
+	for (let page = 1; page <= 10; page++) {
+		const batch = await call<Array<{ id: string; name: string }>>(
+			token,
+			"GET",
+			`/zones?status=active&per_page=50&page=${page}`,
+		);
+		zones.push(...batch.map(({ id, name }) => ({ id, name })));
+		if (batch.length < 50) break;
+	}
+	return zones;
+}
+
+const recordsAt = (token: string, zoneId: string, type: string, name: string) =>
+	call<DnsRecord[]>(
+		token,
+		"GET",
+		`/zones/${zoneId}/dns_records?type=${type}&name=${encodeURIComponent(name)}&per_page=100`,
+	);
+
+const isSpf = (record: DnsRecord) =>
+	/^"?v=spf1(\s|$)/i.test(record.content.trim());
+
+/** Adds Cloudflare to the policy that is there: a domain may only have one. */
+export function mergeSpf(content: string): string {
+	const policy = content.trim().replace(/^"|"$/g, "");
+	if (policy.includes(SPF_INCLUDE)) return policy;
+	return /\s[~?+-]?all$/i.test(policy)
+		? policy.replace(/\s([~?+-]?all)$/i, ` ${SPF_INCLUDE} $1`)
+		: `${policy} ${SPF_INCLUDE}`;
+}
+
+export type ReceivingResult =
+	| { status: "connected" }
+	/** Mail goes elsewhere today; the person has to agree to move it. */
+	| { status: "confirm"; current: string[] };
+
+/**
+ * Sends all of a domain's mail to the Worker: Email Routing on, catch-all to
+ * the Worker. Puts the old MX records back if a step fails.
+ */
+export async function receiveThroughCloudflare(
+	token: string,
+	domain: string,
+	replace: boolean,
+): Promise<ReceivingResult> {
+	const zone = (
+		await call<Array<{ id: string; name: string }>>(
+			token,
+			"GET",
+			`/zones?name=${encodeURIComponent(domain)}`,
+		)
+	).find((z) => z.name === domain);
+	if (!zone) throw new Error(`The token cannot see ${domain} in Cloudflare`);
+	const base = `/zones/${zone.id}`;
+
+	const foreign = (await recordsAt(token, zone.id, "MX", domain)).filter(
+		(r) => !r.content.toLowerCase().replace(/\.$/, "").endsWith(MX_SUFFIX),
+	);
+	// A rule someone made here also counts as mail going somewhere already.
+	const rule = await call<CatchAll | null>(
+		token,
+		"GET",
+		`${base}/email/routing/rules/catch_all`,
+	).catch(() => null);
+	const target = rule?.enabled ? rule.actions?.[0] : undefined;
+	const taken =
+		target &&
+		target.type !== "drop" &&
+		!(target.type === "worker" && target.value?.[0] === WORKER);
+	const current = [
+		...foreign.map((r) => r.content),
+		...(taken ? (target.value ?? []) : []),
+	];
+	if (current.length && !replace) return { status: "confirm", current };
+
+	const spf = (await recordsAt(token, zone.id, "TXT", domain)).find(isSpf);
+	const merged = spf && mergeSpf(spf.content);
+	const undo: Array<() => Promise<unknown>> = [];
+	try {
+		if (spf && merged && !spf.content.includes(SPF_INCLUDE)) {
+			await call(token, "PATCH", `${base}/dns_records/${spf.id}`, {
+				content: merged,
+			});
+			undo.push(() =>
+				call(token, "PATCH", `${base}/dns_records/${spf.id}`, {
+					content: spf.content,
+				}),
+			);
+		}
+		for (const { id, type, name, content, priority, ttl } of foreign) {
+			await call(token, "DELETE", `${base}/dns_records/${id}`);
+			undo.push(() =>
+				call(token, "POST", `${base}/dns_records`, {
+					type,
+					name,
+					content,
+					priority,
+					ttl,
+				}),
+			);
+		}
+		await call(token, "POST", `${base}/email/routing/dns`, { name: domain });
+		await call(token, "PUT", `${base}/email/routing/rules/catch_all`, {
+			name: "Reloop",
+			enabled: true,
+			matchers: [{ type: "all" }],
+			actions: [{ type: "worker", value: [WORKER] }],
+		});
+	} catch (error) {
+		if (undo.length) {
+			// Its records would keep the old ones from coming back.
+			await call(token, "DELETE", `${base}/email/routing/dns`).catch(() => {});
+		}
+		const failed = (
+			await Promise.allSettled(undo.reverse().map((restore) => restore()))
+		).filter((r) => r.status === "rejected").length;
+		const message = error instanceof Error ? error.message : String(error);
+		throw new Error(
+			failed
+				? `${message}. Some DNS records could not be put back: check the MX records of ${domain} in Cloudflare (they were ${foreign.map((r) => r.content).join(", ")})`
+				: `${message}. Nothing was changed`,
+		);
+	}
+	return { status: "connected" };
+}
