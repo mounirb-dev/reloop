@@ -30,7 +30,7 @@ esac
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-url="https://github.com/$REPO/releases/download/sender/reloop-sender-$ARCH"
+url="${SENDER_FILES:-https://github.com/$REPO/releases/download/sender}/reloop-sender-$ARCH"
 curl -fsSL "$url" -o "$work/reloop-sender-$ARCH"
 curl -fsSL "$url.sha256" -o "$work/sum"
 (cd "$work" && sha256sum -c --quiet sum) || fail "The download is damaged."
