@@ -72,7 +72,7 @@ export function countSpfRecords(flattenedRecords: string[]): number {
 export function duplicateSpfReason(count: number): string {
 	return (
 		`Your domain publishes ${count} SPF records, but only one SPF record is allowed. ` +
-		`Merge them into a single TXT record at your DNS provider, wait for propagation, then retry verification.`
+		"Merge them into a single TXT record at your DNS provider, wait for propagation, then retry verification."
 	);
 }
 
@@ -142,6 +142,8 @@ export function normalizeMxLookupName(name: string): string {
 	return trimmed;
 }
 
+const CLOUDFLARE_MX_SUFFIX = ".mx.cloudflare.net";
+
 export function mxRecordMatches(
 	records: { exchange: string; priority: number }[],
 	expectedValue: string,
@@ -149,8 +151,11 @@ export function mxRecordMatches(
 ): boolean {
 	const expected = expectedValue.toLowerCase().replace(/\.$/, "");
 	const expectedPriority = Number(priority);
+	// Cloudflare Email Routing picks its own hosts and priorities per zone.
+	const viaCloudflare = expected.endsWith(CLOUDFLARE_MX_SUFFIX);
 	return records.some((mx) => {
 		const exchange = mx.exchange.toLowerCase().replace(/\.$/, "");
+		if (viaCloudflare) return exchange.endsWith(CLOUDFLARE_MX_SUFFIX);
 		return exchange === expected && Number(mx.priority) === expectedPriority;
 	});
 }

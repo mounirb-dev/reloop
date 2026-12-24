@@ -97,6 +97,23 @@ describe("dmarcRecordMatches", () => {
 });
 
 describe("mxRecordMatches", () => {
+	test("accepts whichever hosts Cloudflare Email Routing assigned", () => {
+		const assigned = [
+			{ exchange: "route3.mx.cloudflare.net.", priority: 86 },
+			{ exchange: "route2.mx.cloudflare.net", priority: 21 },
+		];
+		const expected = "route1.mx.cloudflare.net";
+		expect(mxRecordMatches(assigned, expected, 10)).toBe(true);
+		expect(
+			mxRecordMatches(
+				[{ exchange: "mx.example.com", priority: 10 }],
+				expected,
+				10,
+			),
+		).toBe(false);
+		expect(mxRecordMatches(assigned, "inbound.reloop.sh", 10)).toBe(false);
+	});
+
 	test("requires the exact exchange and priority", () => {
 		expect(
 			mxRecordMatches(

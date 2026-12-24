@@ -94,14 +94,17 @@ export function generateMXRecord(
 /**
  * Receiving MX: mail for the customer's domain is delivered to the inbound MTA.
  * Name is the domain being verified (`@` for apex, relative label for subdomains).
- * Value is always `inbound.{HOST_DOMAIN}` (e.g. inbound.reloop.sh).
+ * Value is `inbound.{HOST_DOMAIN}` (e.g. inbound.reloop.sh), or Cloudflare's
+ * when mail arrives through its Email Routing.
  */
 export function generateReceivingMXRecord(
 	hostDomain: string,
 	rootDomain: string,
 	receivingName: string,
 ): DNSTypes.DNSRecord {
-	const inboundHost = `inbound.${hostDomain}`;
+	const inboundHost = process.env.CLOUDFLARE_INBOUND_SECRET
+		? "route1.mx.cloudflare.net"
+		: `inbound.${hostDomain}`;
 	return generateMXRecord(receivingName, rootDomain, inboundHost);
 }
 
