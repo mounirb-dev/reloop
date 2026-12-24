@@ -84,7 +84,7 @@ export function CloudflareTokenForm({ onSaved }: { onSaved: () => void }) {
 	);
 }
 
-function StartReceiving({
+export function StartReceiving({
 	domain,
 	prepared,
 	onDone,

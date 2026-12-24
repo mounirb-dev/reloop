@@ -22,11 +22,13 @@ export type AddDomainsResult = {
 	}[];
 };
 
+export const fetchMailIntegrations = async () =>
+	(await axios.get<MailIntegrations>(`${BASE}/mail`, config)).data;
+
 export function useMailIntegrations() {
 	return useQuery({
 		queryKey: ["mail-integrations"],
-		queryFn: async () =>
-			(await axios.get<MailIntegrations>(`${BASE}/mail`, config)).data,
+		queryFn: fetchMailIntegrations,
 		// The AWS stack connects from another tab: notice when it has.
 		refetchInterval: (query) =>
 			query.state.data?.aws.connected ? false : 5000,

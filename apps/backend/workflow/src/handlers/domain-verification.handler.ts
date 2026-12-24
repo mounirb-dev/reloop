@@ -15,7 +15,10 @@ import { db } from "@reloop/db/client";
 import * as schema from "@reloop/db/schema";
 import { isLocal } from "@reloop/dns/is-local";
 import { resolver } from "@reloop/dns/resolver";
-import { countSpfRecords, duplicateSpfReason } from "@reloop/dns/verify-records";
+import {
+	countSpfRecords,
+	duplicateSpfReason,
+} from "@reloop/dns/verify-records";
 import { and, eq, isNull } from "drizzle-orm";
 import { log } from "evlog";
 
@@ -384,6 +387,21 @@ export async function processDomainVerification({
 				"Domain still verified after re-check — no notification sent",
 			);
 		}
+		return;
+	}
+
+	// Connected through Cloudflare: owning the zone verified it and its mail
+	// arrives here. Missing sending records must not take its addresses away.
+	if (
+		wasAlreadyVerified &&
+		mxOk &&
+		receivingMxRecord?.value.toLowerCase().includes(".mx.cloudflare.net")
+	) {
+		await db
+			.update(schema.domain)
+			.set({ status: "active", verificationFailedReason: null })
+			.where(eq(schema.domain.id, domainId));
+		await logJob(job, `Receiving works. For sending: ${failureReason}`);
 		return;
 	}
 

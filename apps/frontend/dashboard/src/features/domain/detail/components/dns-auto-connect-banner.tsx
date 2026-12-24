@@ -8,6 +8,7 @@ import { useHotkeys } from "react-hotkeys-hook";
 import * as simpleIcons from "simple-icons";
 import { ActionKbd } from "#/features/dashboard/keyboard-shortcuts-reveal";
 import type { DomainResponse } from "#/features/domain/types";
+import { fetchMailIntegrations } from "#/features/settings/email/use-mail-integrations";
 import {
 	DNS_SETUP_HUB_URL,
 	type InferredDnsProvider,
@@ -15,6 +16,7 @@ import {
 import { useDomainNameserversQuery } from "../../hooks/use-domains-query";
 import { useDomainConnect } from "../hooks/use-domain-connect";
 import { inferDnsProvider } from "../utils";
+import { CloudflareConnectModal } from "./cloudflare-connect-modal";
 
 /** Light keycap so it reads on the blue FancyButton fill. */
 const actionKbdOnBlueClassName =
@@ -164,6 +166,7 @@ export const DNSAutoConnectBanner: React.FC<DNSAutoConnectBannerProps> = ({
 	const { startAutoConnect, isConnecting } = useDomainConnect(
 		typeof domainId === "string" ? domainId : undefined,
 	);
+	const [cloudflareOpen, setCloudflareOpen] = React.useState(false);
 	const { data: nameserverData, isPending: isLoading } =
 		useDomainNameserversQuery(typeof domainId === "string" ? domainId : null);
 
@@ -174,11 +177,24 @@ export const DNSAutoConnectBanner: React.FC<DNSAutoConnectBannerProps> = ({
 		[nameservers],
 	);
 
+	// A self-hosted server has no Domain Connect key: it sets Cloudflare up itself.
+	const autoPopulate = async () => {
+		if (provider?.label === "Cloudflare" && domain) {
+			const mail = await fetchMailIntegrations().catch(() => null);
+			if (mail?.cloudflare.receiving) {
+				setCloudflareOpen(true);
+				return;
+			}
+		}
+		await startAutoConnect();
+	};
+
 	const status = domain?.status || "pending";
 
 	// Show only if domain status is "pending", "verifying", or "failed" and DNS is not yet configured
 	if (
 		!forceShow &&
+		!cloudflareOpen &&
 		status !== "pending" &&
 		status !== "failed" &&
 		status !== "verifying"
@@ -193,11 +209,19 @@ export const DNSAutoConnectBanner: React.FC<DNSAutoConnectBannerProps> = ({
 	// Auto-populate: provider has onboarded Reloop's Domain Connect template
 	if (provider?.supportsAutoConnect) {
 		return (
-			<AutoPopulateBanner
-				provider={provider}
-				isConnecting={isConnecting}
-				onAutoPopulate={() => void startAutoConnect()}
-			/>
+			<>
+				<AutoPopulateBanner
+					provider={provider}
+					isConnecting={isConnecting}
+					onAutoPopulate={() => void autoPopulate()}
+				/>
+				{cloudflareOpen && domain ? (
+					<CloudflareConnectModal
+						domain={domain.domain}
+						onClose={() => setCloudflareOpen(false)}
+					/>
+				) : null}
+			</>
 		);
 	}
 

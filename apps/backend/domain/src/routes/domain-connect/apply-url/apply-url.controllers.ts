@@ -114,14 +114,6 @@ export async function applyUrlController({
 
 	// 9. Sign the query string (required for syncPubKeyDomain templates / Cloudflare)
 	const privateKey = domainConfig.DOMAIN_CONNECT_SIGNING_PRIVATE_KEY;
-	if (!privateKey && process.env.CLOUDFLARE_INBOUND_SECRET) {
-		// Only reloop.sh can sign these. A self-hosted server uses its own
-		// Cloudflare connection, which this page sets up.
-		return {
-			applyUrl: `${domainConfig.BASE_URL.replace(/\/+$/, "")}/dashboard/settings/email`,
-			provider: discovery.provider!,
-		};
-	}
 	if (!privateKey) {
 		throw DomainErrors.invalidDomain(
 			domainRecord.domain,
