@@ -15,8 +15,13 @@ import {
 } from "#/features/agent-inbox/lib/pgp-session";
 import { PgpModal, SubmitButton } from "./pgp-ui";
 
-export function ContactKeysDialog() {
-	const [open, setOpen] = useState(false);
+export function ContactKeysDialog({
+	open,
+	onClose,
+}: {
+	open: boolean;
+	onClose: () => void;
+}) {
 	const [contacts, setContacts] = useState<
 		Array<{ email: string; fingerprint: string }>
 	>([]);
@@ -50,92 +55,73 @@ export function ContactKeysDialog() {
 	};
 
 	return (
-		<>
-			<Button.Root
-				type="button"
-				variant="neutral"
-				mode="ghost"
-				size="xsmall"
-				className="gap-1.5"
-				title="Contact keys"
-				onClick={() => setOpen(true)}
-			>
-				<Icon name="users" className="size-3.5" />
-				<span className="max-md:sr-only">Contact keys</span>
-			</Button.Root>
-			<PgpModal
-				open={open}
-				onClose={() => setOpen(false)}
-				icon="users"
-				title="Contact keys"
-			>
-				<Modal.Description className="text-sm text-text-sub-600 leading-relaxed">
-					Add the public key of someone outside this server, for example a
-					Proton Mail user, to send them end-to-end encrypted mail.
-				</Modal.Description>
-				{contacts.length > 0 && (
-					<ul className="max-h-40 divide-y divide-stroke-soft-100 overflow-y-auto rounded-xl border border-stroke-soft-100 dark:divide-stroke-soft-100/40 dark:border-stroke-soft-100/40">
-						{contacts.map((c) => (
-							<li key={c.email} className="flex items-center gap-3 px-3 py-2">
-								<div className="min-w-0 flex-1">
-									<p className="truncate font-medium text-[13px] text-text-strong-950">
-										{c.email}
-									</p>
-									<p className="truncate font-mono text-[11px] text-text-sub-600">
-										{c.fingerprint.match(/.{4}/g)?.join(" ").toUpperCase()}
-									</p>
-								</div>
-								<Button.Root
-									type="button"
-									variant="error"
-									mode="ghost"
-									size="xxsmall"
-									onClick={() => void deleteContactKey(c.email).then(reload)}
-								>
-									Remove
-								</Button.Root>
-							</li>
-						))}
-					</ul>
-				)}
-				<form onSubmit={submit} className="space-y-3">
-					<div className="space-y-1.5">
-						<Label.Root htmlFor="contact-key-email">Email address</Label.Root>
-						<Input.Root size="medium">
-							<Input.Wrapper>
-								<Input.Input
-									id="contact-key-email"
-									type="email"
-									required
-									aria-label="Contact email"
-									placeholder="contact@example.com"
-									value={email}
-									onChange={(e) => setEmail(e.target.value)}
-								/>
-							</Input.Wrapper>
-						</Input.Root>
-					</div>
-					<div className="space-y-1.5">
-						<Label.Root htmlFor="contact-key-block">Public key</Label.Root>
-						<Textarea.Root
-							simple
-							id="contact-key-block"
-							required
-							aria-label="Contact public key"
-							placeholder="-----BEGIN PGP PUBLIC KEY BLOCK-----"
-							className="h-32 font-mono text-xs"
-							value={publicKey}
-							onChange={(e) => setPublicKey(e.target.value)}
-						/>
-					</div>
-					<div className="flex justify-end">
-						<SubmitButton busy={busy} busyLabel="Saving...">
-							<Icon name="plus" className="size-4" />
-							Add key
-						</SubmitButton>
-					</div>
-				</form>
-			</PgpModal>
-		</>
+		<PgpModal open={open} onClose={onClose} icon="users" title="Contact keys">
+			<Modal.Description className="text-sm text-text-sub-600 leading-relaxed">
+				Add the public key of someone outside this server, for example a Proton
+				Mail user, to send them end-to-end encrypted mail.
+			</Modal.Description>
+			{contacts.length > 0 && (
+				<ul className="max-h-40 divide-y divide-stroke-soft-100 overflow-y-auto rounded-xl border border-stroke-soft-100 dark:divide-stroke-soft-100/40 dark:border-stroke-soft-100/40">
+					{contacts.map((c) => (
+						<li key={c.email} className="flex items-center gap-3 px-3 py-2">
+							<div className="min-w-0 flex-1">
+								<p className="truncate font-medium text-[13px] text-text-strong-950">
+									{c.email}
+								</p>
+								<p className="truncate font-mono text-[11px] text-text-sub-600">
+									{c.fingerprint.match(/.{4}/g)?.join(" ").toUpperCase()}
+								</p>
+							</div>
+							<Button.Root
+								type="button"
+								variant="error"
+								mode="ghost"
+								size="xxsmall"
+								onClick={() => void deleteContactKey(c.email).then(reload)}
+							>
+								Remove
+							</Button.Root>
+						</li>
+					))}
+				</ul>
+			)}
+			<form onSubmit={submit} className="space-y-3">
+				<div className="space-y-1.5">
+					<Label.Root htmlFor="contact-key-email">Email address</Label.Root>
+					<Input.Root size="medium">
+						<Input.Wrapper>
+							<Input.Input
+								id="contact-key-email"
+								type="email"
+								required
+								aria-label="Contact email"
+								placeholder="contact@example.com"
+								value={email}
+								onChange={(e) => setEmail(e.target.value)}
+							/>
+						</Input.Wrapper>
+					</Input.Root>
+				</div>
+				<div className="space-y-1.5">
+					<Label.Root htmlFor="contact-key-block">Public key</Label.Root>
+					<Textarea.Root
+						simple
+						id="contact-key-block"
+						required
+						aria-label="Contact public key"
+						placeholder="-----BEGIN PGP PUBLIC KEY BLOCK-----"
+						className="h-32 font-mono text-xs"
+						value={publicKey}
+						onChange={(e) => setPublicKey(e.target.value)}
+					/>
+				</div>
+				<div className="flex justify-end">
+					<SubmitButton busy={busy} busyLabel="Saving...">
+						<Icon name="plus" className="size-4" />
+						Add key
+					</SubmitButton>
+				</div>
+			</form>
+		</PgpModal>
 	);
 }

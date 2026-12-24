@@ -6,6 +6,7 @@ import { Icon } from "@reloop/ui/icon";
 import { Search, Trash2 } from "lucide-react";
 import { parseAsString, useQueryState } from "nuqs";
 import { useHotkeys } from "react-hotkeys-hook";
+import { EncryptionMenu } from "#/features/agent-inbox/components/pgp/encryption-menu";
 import { useInboxSidebar } from "#/features/agent-inbox/components/sidebar/inbox-sidebar-context";
 import type { AgentMailbox } from "#/features/agent-inbox/types";
 import { ActionKbd } from "#/features/dashboard/keyboard-shortcuts-reveal";
@@ -93,6 +94,8 @@ export function InboxTopNavbar({
 					<ActionKbd>K</ActionKbd>
 				</span>
 			</button>
+
+			<EncryptionMenu />
 
 			{onAddMailbox && (
 				<>

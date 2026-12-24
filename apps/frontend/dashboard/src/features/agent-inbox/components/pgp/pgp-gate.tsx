@@ -23,7 +23,7 @@ import { AuthCard, AuthCardHeader } from "#/features/auth/auth-card";
 import { confirmPassword } from "#/features/auth/password-auth";
 import { useSessionQuery } from "#/features/auth/session-query";
 import { clearVaultSecret, loadVaultSecret } from "#/features/auth/vault";
-import { ContactKeysDialog } from "./contact-keys-dialog";
+import { EncryptionActions } from "./encryption-menu";
 import { IconTile, PasswordField, SubmitButton } from "./pgp-ui";
 import { SendProtectionDialog } from "./send-protection-dialog";
 
@@ -156,81 +156,40 @@ export function PgpGate({
 		URL.revokeObjectURL(link.href);
 	};
 
+	const lock = () => {
+		lockMailbox(mailbox.id);
+		// A reload also drops decrypted text held in memory.
+		void clearVaultSecret().then(() => window.location.reload());
+	};
+
 	return (
 		<div data-mailbox-open className="flex min-h-0 min-w-0 flex-1 flex-col">
-			<div className="flex h-11 shrink-0 items-center gap-1 border-stroke-soft-100 border-b bg-bg-white-0 px-3 dark:border-stroke-soft-100/40 dark:bg-black">
-				{key.enabled ? (
-					<>
-						<div className="mr-auto flex min-w-0 items-center gap-2">
-							<Icon
-								name="shield-check"
-								className="size-4 shrink-0 text-success-base"
-							/>
-							<span className="truncate font-medium text-[13px] text-text-strong-950">
-								Encrypted mailbox
-							</span>
-							<span
-								title="Key fingerprint"
-								className="shrink-0 rounded-md bg-bg-weak-50 px-1.5 py-0.5 font-mono text-[11px] text-text-sub-600 dark:bg-white/[0.06]"
-							>
-								{key.fingerprint.slice(-8).toUpperCase()}
-							</span>
-						</div>
-						<ContactKeysDialog />
-						<Button.Root
-							type="button"
-							variant="neutral"
-							mode="ghost"
-							size="xsmall"
-							className="gap-1.5"
-							title="Download public key"
-							onClick={downloadPublicKey}
-						>
-							<Icon name="file-download" className="size-3.5" />
-							<span className="max-md:sr-only">Download public key</span>
-						</Button.Root>
-						<Button.Root
-							type="button"
-							variant="neutral"
-							mode="stroke"
-							size="xsmall"
-							className="gap-1.5"
-							onClick={() => {
-								lockMailbox(mailbox.id);
-								// A reload also drops decrypted text held in memory.
-								void clearVaultSecret().then(() => window.location.reload());
-							}}
-						>
-							<Icon name="lock" className="size-3.5" />
-							Lock
-						</Button.Root>
-					</>
-				) : (
-					<>
-						<div className="mr-auto flex min-w-0 items-center gap-2">
-							<Icon
-								name="shield"
-								className="size-4 shrink-0 text-text-sub-600"
-							/>
-							<span className="truncate text-[13px] text-text-sub-600">
-								Mail in this mailbox is stored without encryption
-							</span>
-						</div>
-						<Button.Root
-							type="button"
-							variant="neutral"
-							mode="stroke"
-							size="xsmall"
-							className="gap-1.5"
-							onClick={() => setSetup(true)}
-						>
-							<Icon name="lock" className="size-3.5" />
-							Turn on encryption
-						</Button.Root>
-					</>
-				)}
-			</div>
-			<div className="flex min-h-0 min-w-0 flex-1">{children}</div>
+			{!key.enabled && (
+				<div className="flex h-11 shrink-0 items-center gap-1 border-stroke-soft-100 border-b bg-bg-white-0 px-3 dark:border-stroke-soft-100/40 dark:bg-black">
+					<div className="mr-auto flex min-w-0 items-center gap-2">
+						<Icon name="shield" className="size-4 shrink-0 text-text-sub-600" />
+						<span className="truncate text-[13px] text-text-sub-600">
+							Mail in this mailbox is stored without encryption
+						</span>
+					</div>
+					<Button.Root
+						type="button"
+						variant="neutral"
+						mode="stroke"
+						size="xsmall"
+						className="gap-1.5"
+						onClick={() => setSetup(true)}
+					>
+						<Icon name="lock" className="size-3.5" />
+						Turn on encryption
+					</Button.Root>
+				</div>
+			)}
+			<EncryptionActions.Provider
+				value={key.enabled ? { lock, downloadPublicKey } : null}
+			>
+				<div className="flex min-h-0 min-w-0 flex-1">{children}</div>
+			</EncryptionActions.Provider>
 			<SendProtectionDialog />
 		</div>
 	);
