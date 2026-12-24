@@ -191,7 +191,8 @@ export async function receiveThroughCloudflare(
 				}),
 			);
 		}
-		await call(token, "POST", `${base}/email/routing/dns`, { name: domain });
+		// No name: Cloudflare takes one only for a subdomain, and refuses the zone.
+		await call(token, "POST", `${base}/email/routing/dns`, {});
 		await call(token, "PUT", `${base}/email/routing/rules/catch_all`, {
 			name: "Reloop",
 			enabled: true,

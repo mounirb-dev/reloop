@@ -63,6 +63,15 @@ const cloudflare = Bun.serve({
 			return ok(null);
 		}
 		if (key === "POST /email/routing/dns") {
+			if (body?.name) {
+				return Response.json(
+					{
+						success: false,
+						errors: [{ message: "must be a subdomains of example.com" }],
+					},
+					{ status: 422 },
+				);
+			}
 			routing = true;
 			add("MX", "route1.mx.cloudflare.net");
 			return ok({});
