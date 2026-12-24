@@ -1,0 +1,60 @@
+# Reloop's inbox in one Compose file: web, phone app, accounts and encryption.
+# Sending goes through a connected provider; there is no mail server here.
+services:
+  reloop:
+    image: ghcr.io/mounirb-dev/reloop-lite:latest
+    restart: unless-stopped
+    expose:
+      - "8080"
+    environment:
+      BASE_URL: https://${RELOOP_DOMAIN}
+      NEXT_PUBLIC_URL: https://${RELOOP_DOMAIN}
+      HOST_DOMAIN: ${RELOOP_DOMAIN}
+      PG_URL: postgresql://reloop:${POSTGRES_PASSWORD}@reloop-db:5432/reloop
+      REDIS_URL: redis://:${REDIS_PASSWORD}@reloop-cache:6379
+      NATS_URL: nats://reloop-nats:4222
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET}
+      RELOOP_INTERNAL_SECRET: ${RELOOP_INTERNAL_SECRET}
+      TRACKING_SECRET: ${TRACKING_SECRET}
+      PREFERENCES_SECRET: ${PREFERENCES_SECRET}
+      WEBHOOK_ENCRYPTION_KEY: ${WEBHOOK_ENCRYPTION_KEY}
+      # /dashboard/setup asks for this key once, to create the administrator.
+      SETUP_MODE: "true"
+      ADMIN_SETUP_KEY: ${ADMIN_SETUP_KEY}
+      DISABLE_SIGNUP: "true"
+    volumes:
+      - reloop-state:/data
+    depends_on:
+      - reloop-db
+      - reloop-cache
+      - reloop-nats
+
+  reloop-db:
+    image: docker.io/library/postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: reloop
+      POSTGRES_USER: reloop
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - reloop-postgres:/var/lib/postgresql/data
+
+  reloop-cache:
+    image: docker.io/library/redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD}", "--appendonly", "yes"]
+    volumes:
+      - reloop-redis:/data
+
+  reloop-nats:
+    image: docker.io/library/nats:2.10-alpine
+    restart: unless-stopped
+    command: ["-js", "-sd", "/data"]
+    volumes:
+      - reloop-nats:/data
+
+volumes:
+  reloop-state:
+  reloop-postgres:
+  reloop-redis:
+  reloop-nats:

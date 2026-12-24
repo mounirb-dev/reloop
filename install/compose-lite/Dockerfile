@@ -1,0 +1,36 @@
+# One image with what the web inbox and the phone app need: accounts, domains,
+# API keys, inbox, mail and the dashboard. Build it from the repository root.
+FROM docker.io/library/caddy:2-alpine AS caddy
+
+FROM --platform=$BUILDPLATFORM docker.io/oven/bun:1.4.5 AS builder
+WORKDIR /src
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
+COPY . .
+RUN NODE_ENV=development bun install --frozen-lockfile
+RUN mkdir -p /out/services && \
+	for name in auth domain api-key inbox mail; do \
+		(cd apps/backend/$name && bun build src/index.ts --target=bun \
+			--minify-syntax --minify-whitespace \
+			--define 'process.env.NODE_ENV="production"' \
+			--outfile /out/services/$name.js) || exit 1; \
+	done && \
+	cp install/compose-lite/migrate.ts packages/db/src/migrate-lite.ts && \
+	(cd packages/db && bun build src/migrate-lite.ts --target=bun --outfile /out/services/migrate.js) && \
+	(cd packages/db && bunx drizzle-kit export --sql > /out/schema.sql) && \
+	cp -r packages/db/migrations /out/migrations && \
+	cp install/compose-lite/Caddyfile install/compose-lite/start.ts /out/
+RUN bun run --filter=fe-dashboard build && \
+	cd apps/frontend/dashboard && \
+	cp -r .next/standalone /out/web && \
+	cp -r .next/static /out/web/apps/frontend/dashboard/.next/static && \
+	cp -r public /out/web/apps/frontend/dashboard/public && \
+	rm -rf /out/web/node_modules/@img
+
+FROM docker.io/oven/bun:1.4.5-alpine
+RUN apk add --no-cache nodejs
+COPY --from=caddy /usr/bin/caddy /usr/local/bin/caddy
+WORKDIR /app
+COPY --from=builder /out .
+ENV NODE_ENV=production
+EXPOSE 8080
+CMD ["bun", "run", "start.ts"]

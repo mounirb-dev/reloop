@@ -1,0 +1,36 @@
+{
+	auto_https off
+	admin off
+	servers {
+		trusted_proxies static private_ranges
+	}
+}
+
+:8080 {
+	encode zstd gzip
+	handle /dashboard* {
+		reverse_proxy 127.0.0.1:3000
+	}
+	handle /api/auth* {
+		reverse_proxy 127.0.0.1:8000
+	}
+	handle /api/domain* {
+		reverse_proxy 127.0.0.1:8011
+	}
+	handle /api/api-key* {
+		reverse_proxy 127.0.0.1:8012
+	}
+	handle /api/inbox* {
+		reverse_proxy 127.0.0.1:8028
+	}
+	handle /api/mail* {
+		reverse_proxy 127.0.0.1:8015
+	}
+	handle /api/* {
+		header Content-Type application/json
+		respond `{"message":"This service is not installed on this server"}` 404
+	}
+	handle {
+		redir /* /dashboard 302
+	}
+}

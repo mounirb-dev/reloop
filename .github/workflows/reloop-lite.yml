@@ -1,0 +1,45 @@
+name: Reloop Lite image
+
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths:
+      - "apps/backend/auth/**"
+      - "apps/backend/domain/**"
+      - "apps/backend/api-key/**"
+      - "apps/backend/inbox/**"
+      - "apps/backend/mail/**"
+      - "apps/frontend/dashboard/**"
+      - "packages/**"
+      - "install/compose-lite/**"
+      - ".github/workflows/reloop-lite.yml"
+  workflow_dispatch:
+
+jobs:
+  image:
+    if: github.repository == 'mounirb-dev/reloop'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: install/compose-lite/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ghcr.io/mounirb-dev/reloop-lite:latest
+            ghcr.io/mounirb-dev/reloop-lite:${{ github.sha }}
+          labels: org.opencontainers.image.source=https://github.com/mounirb-dev/reloop
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
