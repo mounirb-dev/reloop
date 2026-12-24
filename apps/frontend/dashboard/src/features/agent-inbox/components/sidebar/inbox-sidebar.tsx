@@ -74,7 +74,8 @@ export const InboxSidebar = ({
 	folder: string;
 }) => {
 	const router = useRouter();
-	const { collapsed, registerOpenCompose } = useInboxSidebar();
+	const { collapsed, mobileOpen, closeMobileSidebar, registerOpenCompose } =
+		useInboxSidebar();
 	const { isLoadingMailboxes, isLoadingThreads, getMailbox } = useAgentInbox();
 	const mailboxReady = !!getMailbox(mailbox.id) && !!mailbox.email;
 	const stats = useInboxFolderStats(mailbox.id);
@@ -194,10 +195,25 @@ export const InboxSidebar = ({
 
 	return (
 		<>
+			{mobileOpen && (
+				<button
+					type="button"
+					aria-label="Close menu"
+					onClick={closeMobileSidebar}
+					className="fixed inset-0 z-40 bg-black/40 md:hidden"
+				/>
+			)}
 			<aside
+				onClickCapture={(e) => {
+					// Following a folder link is what the drawer was opened for.
+					if ((e.target as HTMLElement).closest("a")) closeMobileSidebar();
+				}}
 				className={cn(
 					"flex h-full shrink-0 select-none flex-col border-stroke-soft-100 border-r bg-bg-white-0 transition-[width] duration-200 ease-in-out dark:border-stroke-soft-100/40 dark:bg-black",
 					collapsed ? "w-14 items-center" : "w-60",
+					mobileOpen
+						? "max-md:fixed max-md:inset-y-0 max-md:left-[54px] max-md:z-50"
+						: "max-md:hidden",
 				)}
 			>
 				{/* Email address top header above compose */}
@@ -273,6 +289,7 @@ export const InboxSidebar = ({
 						size="medium"
 						onClick={() => {
 							if (!mailboxReady) return;
+							closeMobileSidebar();
 							setIsComposeOpen(true);
 						}}
 						disabled={!mailboxReady}

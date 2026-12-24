@@ -1,6 +1,9 @@
 import { createHash, randomBytes } from "node:crypto";
+import { db } from "@reloop/db/client";
+import * as schema from "@reloop/db/schema";
 import { domainConfig } from "@reloop/domain/domain.config";
 import { redis } from "@reloop/domain/lib/redis";
+import { eq } from "drizzle-orm";
 import { createError } from "evlog";
 
 type Owner = { organizationId: string; userId: string };
@@ -60,15 +63,38 @@ export async function completePairingController(
 	if (!response.ok) {
 		throw fail(502, "Couldn't finish pairing: the key service refused.");
 	}
-	const created = (await response.json()) as { key?: string };
-	if (!created.key) {
+	const created = (await response.json()) as { id?: string; key?: string };
+	if (!created.key || !created.id) {
 		throw fail(502, "Couldn't finish pairing: no key was returned.");
+	}
+
+	// The phone has no session to ask who it belongs to, and it needs the
+	// account e-mail to open mailboxes locked with the sign-in password.
+	const [account] = await db
+		.select({
+			id: schema.user.id,
+			email: schema.user.email,
+			name: schema.user.name,
+		})
+		.from(schema.user)
+		.where(eq(schema.user.id, owner.userId))
+		.limit(1);
+	const [organization] = await db
+		.select({ name: schema.organization.name })
+		.from(schema.organization)
+		.where(eq(schema.organization.id, owner.organizationId))
+		.limit(1);
+	if (!account || !organization) {
+		throw fail(401, "The account that showed this QR code is gone.");
 	}
 
 	return {
 		status: "approved" as const,
 		apiToken: created.key,
+		apiKeyId: created.id,
 		baseUrl: baseUrl(),
 		organizationId: owner.organizationId,
+		organizationName: organization.name,
+		user: account,
 	};
 }

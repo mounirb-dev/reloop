@@ -164,6 +164,8 @@ export const InboxThreadRow = forwardRef<HTMLDivElement, InboxThreadRowProps>(
 					"group flex cursor-pointer items-start border-b pt-2.5 pr-6 pb-2.5 pl-4 text-left",
 					"border-stroke-soft-100 bg-transparent dark:border-stroke-soft-100/40",
 					"hover:bg-neutral-alpha-10",
+					// Phones: sender and time on one line, subject and labels below.
+					"max-md:grid max-md:grid-cols-[20px_26px_minmax(0,1fr)_auto] max-md:pr-4",
 					(isSelected || isBulkSelected || isKeyboardFocused) &&
 						"bg-neutral-alpha-10",
 				)}
@@ -215,10 +217,7 @@ export const InboxThreadRow = forwardRef<HTMLDivElement, InboxThreadRowProps>(
 				</span>
 
 				{/* Sender */}
-				<span
-					className="mt-0.5 ml-3 flex h-5 shrink-0 items-center gap-1.5 truncate pr-4"
-					style={{ width: "clamp(120px, 20%, 180px)" }}
-				>
+				<span className="mt-0.5 ml-3 flex h-5 shrink-0 items-center gap-1.5 truncate pr-4 md:w-[clamp(120px,20%,180px)]">
 					<span
 						className={cn(
 							"truncate text-[14px] leading-5",
@@ -237,7 +236,13 @@ export const InboxThreadRow = forwardRef<HTMLDivElement, InboxThreadRowProps>(
 				</span>
 
 				{/* Subject + preview */}
-				<div className="flex min-w-0 flex-1 flex-col justify-start gap-1 overflow-hidden pr-3">
+				<div
+					className={cn(
+						"flex min-w-0 flex-1 flex-col justify-start gap-1 overflow-hidden pr-3",
+						"max-md:col-start-3 max-md:row-start-2 max-md:ml-3 max-md:pr-0",
+						rowLabels.length === 0 && "max-md:col-span-2",
+					)}
+				>
 					<div className="flex min-w-0 items-center gap-1.5">
 						<span className="truncate text-[14px] leading-5">
 							<span
@@ -278,7 +283,7 @@ export const InboxThreadRow = forwardRef<HTMLDivElement, InboxThreadRowProps>(
 
 				{/* Labels at the end, before the time */}
 				{rowLabels.length > 0 ? (
-					<span className="mt-0.5 ml-2 flex shrink-0 items-center gap-1">
+					<span className="mt-0.5 ml-2 flex shrink-0 items-center gap-1 max-md:col-start-4 max-md:row-start-2">
 						{rowLabels.map((label) => (
 							<span
 								key={label.id}
@@ -302,14 +307,14 @@ export const InboxThreadRow = forwardRef<HTMLDivElement, InboxThreadRowProps>(
 
 				{/* Failed label on right-hand side */}
 				{isFailed ? (
-					<span className="mt-0.5 ml-2 inline-flex h-5 shrink-0 items-center gap-1 rounded-[5px] bg-red-500/10 px-1.5 py-0.5 font-medium text-[11px] text-red-600 ring-1 ring-red-500/25 ring-inset dark:bg-red-950/40 dark:text-red-400 dark:ring-red-500/30">
+					<span className="mt-0.5 ml-2 inline-flex h-5 shrink-0 items-center gap-1 rounded-[5px] bg-red-500/10 px-1.5 py-0.5 font-medium text-[11px] text-red-600 ring-1 ring-red-500/25 ring-inset max-md:col-start-3 max-md:row-start-3 max-md:ml-3 max-md:justify-self-start dark:bg-red-950/40 dark:text-red-400 dark:ring-red-500/30">
 						<span className="size-1.5 shrink-0 rounded-full bg-red-500" />
 						Failed
 					</span>
 				) : null}
 
 				{/* Date/Time */}
-				<span className="mt-0.5 ml-2 w-18 shrink-0 whitespace-nowrap text-right font-normal text-[12.5px] text-text-soft-400 tabular-nums leading-5">
+				<span className="mt-0.5 ml-2 w-18 shrink-0 whitespace-nowrap text-right font-normal text-[12.5px] text-text-soft-400 tabular-nums leading-5 max-md:col-start-4 max-md:row-start-1 max-md:w-auto">
 					{formatReceivedAt(thread.receivedAt)}
 				</span>
 			</div>

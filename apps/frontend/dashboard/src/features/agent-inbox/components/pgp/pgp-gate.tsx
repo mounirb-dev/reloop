@@ -157,7 +157,7 @@ export function PgpGate({
 	};
 
 	return (
-		<div className="flex min-h-0 min-w-0 flex-1 flex-col">
+		<div data-mailbox-open className="flex min-h-0 min-w-0 flex-1 flex-col">
 			<div className="flex h-11 shrink-0 items-center gap-1 border-stroke-soft-100 border-b bg-bg-white-0 px-3 dark:border-stroke-soft-100/40 dark:bg-black">
 				{key.enabled ? (
 					<>
@@ -183,10 +183,11 @@ export function PgpGate({
 							mode="ghost"
 							size="xsmall"
 							className="gap-1.5"
+							title="Download public key"
 							onClick={downloadPublicKey}
 						>
 							<Icon name="file-download" className="size-3.5" />
-							Download public key
+							<span className="max-md:sr-only">Download public key</span>
 						</Button.Root>
 						<Button.Root
 							type="button"

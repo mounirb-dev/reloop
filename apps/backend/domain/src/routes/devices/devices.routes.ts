@@ -19,8 +19,11 @@ const pairingResponse = t.Object({
 const completeResponse = t.Object({
 	status: t.Literal("approved"),
 	apiToken: t.String(),
+	apiKeyId: t.String(),
 	baseUrl: t.String(),
 	organizationId: t.String(),
+	organizationName: t.String(),
+	user: t.Object({ id: t.String(), email: t.String(), name: t.String() }),
 });
 
 /** Called by the phone, which has no Reloop session of its own: the

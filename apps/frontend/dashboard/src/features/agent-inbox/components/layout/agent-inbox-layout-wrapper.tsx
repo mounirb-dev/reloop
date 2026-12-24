@@ -40,7 +40,7 @@ export const AgentInboxLayoutWrapper = ({
 	};
 
 	return (
-		<div className="flex h-full min-h-0 w-full overflow-hidden bg-bg-white-0 text-text-strong-950 dark:bg-black">
+		<div className="group/inbox flex h-full min-h-0 w-full overflow-hidden bg-bg-white-0 text-text-strong-950 dark:bg-black">
 			<MailboxRail
 				activeMailboxId={mailbox.id}
 				currentFolder={folder}

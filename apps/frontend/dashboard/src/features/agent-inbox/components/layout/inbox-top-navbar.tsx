@@ -68,7 +68,7 @@ export function InboxTopNavbar({
 				type="button"
 				onClick={openSearch}
 				className={cn(
-					"flex h-8 w-full min-w-0 max-w-[240px] items-center gap-2 rounded-lg px-2.5 text-left",
+					"flex h-8 w-full min-w-0 items-center gap-2 rounded-lg px-2.5 text-left md:max-w-[240px]",
 					"bg-bg-weak-50 text-text-sub-600",
 					"ring-1 ring-stroke-soft-100",
 					"transition-colors hover:bg-bg-soft-200/70 hover:ring-stroke-soft-200",
@@ -103,7 +103,7 @@ export function InboxTopNavbar({
 							title={`Delete ${mailbox.email}`}
 							aria-label={`Delete ${mailbox.email}`}
 							className={cn(
-								"ml-auto flex h-8 shrink-0 items-center gap-1.5 rounded-xl px-2.5 font-medium text-[13px]",
+								"ml-auto hidden h-8 shrink-0 items-center gap-1.5 rounded-xl px-2.5 font-medium text-[13px] md:flex",
 								"text-text-sub-600 ring-1 ring-stroke-soft-200",
 								"transition-colors hover:bg-red-500/10 hover:text-error-base hover:ring-red-500/30",
 								"dark:text-white/60 dark:ring-white/10 dark:hover:text-red-400",
@@ -129,8 +129,12 @@ export function InboxTopNavbar({
 						className={`shrink-0 gap-1.5 rounded-xl ${primaryDarkWhiteClassName} ${canDelete ? "" : "ml-auto"}`}
 					>
 						<Icon name="plus" className="h-4 w-4" />
-						Create new inbox
-						<ActionKbd className={actionKbdOnBlueClassName}>N</ActionKbd>
+						<span className="max-md:hidden">Create new inbox</span>
+						<ActionKbd
+							className={cn(actionKbdOnBlueClassName, "max-md:hidden")}
+						>
+							N
+						</ActionKbd>
 					</FancyButton.Root>
 				</>
 			)}

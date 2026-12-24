@@ -1,5 +1,6 @@
 "use client";
 
+import { cn } from "@reloop/ui/cn";
 import { Icon } from "@reloop/ui/icon";
 import { Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -7,6 +8,7 @@ import { parseAsString, useQueryState } from "nuqs";
 import { useMemo } from "react";
 import { useAgentInbox } from "#/features/agent-inbox/components/agent-inbox-provider";
 import { SectionError } from "#/features/agent-inbox/components/shared/section-error";
+import { useInboxSidebar } from "#/features/agent-inbox/components/sidebar/inbox-sidebar-context";
 import type { AgentMailbox } from "#/features/agent-inbox/types";
 import { PixelAvatar } from "#/features/dashboard/page-header/pixel-avatar";
 import { getAvatarInitial } from "#/utils/avatar";
@@ -96,6 +98,7 @@ export function MailboxRail({
 	atInboxCap?: boolean;
 }) {
 	const router = useRouter();
+	const { mobileOpen, closeMobileSidebar } = useInboxSidebar();
 	const { mailboxes, isLoadingMailboxes, mailboxesError, retryMailboxes } =
 		useAgentInbox();
 	const [, setDeleteId] = useQueryState("delete", parseAsString);
@@ -109,6 +112,7 @@ export function MailboxRail({
 	);
 
 	const switchMailbox = (id: string) => {
+		closeMobileSidebar();
 		if (id === activeMailboxId) return;
 		const folderParam =
 			currentFolder && currentFolder !== "inbox"
@@ -120,7 +124,14 @@ export function MailboxRail({
 	return (
 		<nav
 			aria-label="Mailboxes"
-			className="flex h-full w-[54px] shrink-0 flex-col items-center border-stroke-soft-100 border-r bg-bg-white-0 dark:border-stroke-soft-100/40 dark:bg-black"
+			className={cn(
+				"flex h-full w-[54px] shrink-0 flex-col items-center border-stroke-soft-100 border-r bg-bg-white-0 dark:border-stroke-soft-100/40 dark:bg-black",
+				// On a phone it joins the drawer once a mailbox is open. A locked
+				// mailbox has no menu button, so there it stays in place.
+				mobileOpen
+					? "max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-50"
+					: "max-md:group-has-[[data-mailbox-open]]/inbox:hidden",
+			)}
 		>
 			{/* Top header row, aligns with email address & top navbar */}
 			<div className="flex h-11 w-full shrink-0 items-center justify-center border-stroke-soft-100 border-b dark:border-stroke-soft-100/40">

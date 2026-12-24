@@ -57,10 +57,11 @@ export function ContactKeysDialog() {
 				mode="ghost"
 				size="xsmall"
 				className="gap-1.5"
+				title="Contact keys"
 				onClick={() => setOpen(true)}
 			>
 				<Icon name="users" className="size-3.5" />
-				Contact keys
+				<span className="max-md:sr-only">Contact keys</span>
 			</Button.Root>
 			<PgpModal
 				open={open}

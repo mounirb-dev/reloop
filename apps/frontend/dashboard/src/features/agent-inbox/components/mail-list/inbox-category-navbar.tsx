@@ -32,14 +32,14 @@ export function InboxCategoryNavbar({
 						type="button"
 						onClick={() => onViewChange(view.id)}
 						className={cn(
-							"group relative flex h-full w-full cursor-pointer items-center justify-start gap-2.5 border-stroke-soft-100 border-l px-4 text-left transition-colors first:border-l-0 sm:px-5 dark:border-stroke-soft-100/40",
+							"group relative flex h-full w-full cursor-pointer items-center justify-start gap-2.5 border-stroke-soft-100 border-l px-4 text-left transition-colors first:border-l-0 max-md:justify-center max-md:px-1 sm:px-5 dark:border-stroke-soft-100/40",
 							isActive
 								? "bg-transparent"
 								: "bg-transparent hover:bg-neutral-alpha-10",
 						)}
 						aria-current={isActive ? "page" : undefined}
 					>
-						<span className="flex w-4 shrink-0 items-center justify-center sm:w-5">
+						<span className="hidden w-4 shrink-0 items-center justify-center sm:w-5 md:flex">
 							<Icon
 								name={view.icon}
 								className={cn(
