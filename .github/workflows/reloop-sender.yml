@@ -53,12 +53,14 @@ jobs:
         working-directory: sender/out
         run: |
           cp ../target/release/reloop-sender "reloop-sender-${{ matrix.arch }}"
-          cp ../firewall.sh .
+          cp ../firewall.sh ../certificate.sh .
           sha256sum "reloop-sender-${{ matrix.arch }}" > "reloop-sender-${{ matrix.arch }}.sha256"
       - name: Install it as on a real server
         run: |
           trap 'sudo journalctl -b --no-pager -n 80 -u "reloop-sender*"; systemctl status --no-pager "reloop-sender*" | head -60' ERR
-          sudo SENDER_FILES="file://$PWD/sender/out" sh sender/install.sh send.example.com example.com | sed 's/rs_[0-9a-f]*/rs_…/'
+          # No public name here: nothing to ask Let's Encrypt for.
+          echo SENDER_ACME_DIRECTORY=https://127.0.0.1:1/dir | sudo tee /etc/reloop-sender.env > /dev/null
+          sudo SENDER_WAIT=4 SENDER_FILES="file://$PWD/sender/out" sh sender/install.sh send.example.com example.com | sed 's/rs_[0-9a-f]*/rs_…/'
           sudo reloop-sender domain list | grep -x example.com
           # No public name here, so no certificate from Let's Encrypt.
           openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=send.example.com -keyout key.pem -out cert.pem 2> /dev/null
@@ -77,7 +79,7 @@ jobs:
           sudo systemctl start reloop-sender-retry.service
           sudo systemctl is-enabled reloop-sender.socket reloop-sender-retry.timer reloop-sender-daily.timer
           # Updating keeps the settings and still answers.
-          sudo SENDER_FILES="file://$PWD/sender/out" sh sender/install.sh
+          sudo SENDER_WAIT=4 SENDER_FILES="file://$PWD/sender/out" sh sender/install.sh
           sudo reloop-sender domain list | grep -x example.com
           test "$(curl -sk https://127.0.0.1/health)" = ok
           sudo grep -q SENDER_TLS_CERT /etc/reloop-sender.env
@@ -89,7 +91,7 @@ jobs:
           sudo ip netns exec out ip link set rs1 up
           from() { sudo ip netns exec out curl -sk -m 5 --interface "10.99.0.$1" https://10.99.0.1/health || true; }
           test "$(from 8)" = ok
-          sudo SENDER_SSH_PORT=22 SENDER_FILES="file://$PWD/sender/out" sh sender/install.sh send.example.com example.com 10.99.0.7
+          sudo SENDER_WAIT=4 SENDER_SSH_PORT=22 SENDER_FILES="file://$PWD/sender/out" sh sender/install.sh send.example.com example.com 10.99.0.7
           test "$(from 7)" = ok
           test "$(from 8)" = ""
           mail() { sudo ip netns exec out python3 -c "import socket; print(socket.create_connection(('10.99.0.1', 587), 3, ('10.99.0.$1', 0)).recv(3).decode())" 2> /dev/null || true; }
@@ -98,7 +100,7 @@ jobs:
           sudo systemctl restart reloop-sender-firewall.service
           sudo reloop-sender firewall status | grep 10.99.0.7
           # An update keeps it; turning it off lets everyone in again.
-          sudo SENDER_SSH_PORT=22 SENDER_FILES="file://$PWD/sender/out" sh sender/install.sh
+          sudo SENDER_WAIT=4 SENDER_SSH_PORT=22 SENDER_FILES="file://$PWD/sender/out" sh sender/install.sh
           test "$(from 8)" = ""
           sudo reloop-sender firewall off
           test "$(from 8)" = ok

@@ -1500,6 +1500,7 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "tokio-stream",
+ "x509-parser",
 ]
 
 [[package]]

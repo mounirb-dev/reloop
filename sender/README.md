@@ -38,13 +38,13 @@ Running it again without arguments updates the program.
 ## Firewall
 
 Given the address of your Reloop, the installer closes everything that comes in
-except mail from that address and SSH. Other mail servers never need to connect
-here, because this one connects to them. Two things stay reachable:
+except mail from that address and SSH (six new connections a minute from each
+address). Other mail servers never need to connect here, because this one
+connects to them.
 
-- **SSH**, at six new connections a minute from each address.
-- **Port 443**, at 30 a minute in all, because Let's Encrypt checks the
-  certificate from addresses it does not publish. The program hangs up on
-  everyone else.
+Port 443 opens to everyone only while the certificate is obtained or renewed,
+about every two months, because Let's Encrypt does not publish the addresses it
+checks from. `sudo reloop-sender certificate` does it by hand.
 
 ```sh
 sudo reloop-sender firewall on 203.0.113.7   # change who may use it

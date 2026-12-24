@@ -35,7 +35,9 @@ trap 'rm -rf "$work"' EXIT
 url="${SENDER_FILES:-https://github.com/$REPO/releases/download/sender}/reloop-sender-$ARCH"
 curl -fsSL "$url" -o "$work/reloop-sender-$ARCH"
 curl -fsSL "$url.sha256" -o "$work/sum"
-curl -fsSL "${url%/*}/firewall.sh" -o "$work/firewall.sh"
+for script in firewall certificate; do
+	curl -fsSL "${url%/*}/$script.sh" -o "$work/$script.sh"
+done
 (cd "$work" && sha256sum -c --quiet sum) || fail "The download is damaged."
 
 id reloop-sender >/dev/null 2>&1 ||
@@ -43,7 +45,7 @@ id reloop-sender >/dev/null 2>&1 ||
 install -d -o reloop-sender -g reloop-sender -m 700 "$STATE"
 install -d -m 755 "$(dirname "$APP")"
 install -m 755 "$work/reloop-sender-$ARCH" "$APP"
-install -m 755 "$work/firewall.sh" "$(dirname "$APP")/firewall.sh"
+install -m 755 "$work/firewall.sh" "$work/certificate.sh" "$(dirname "$APP")/"
 # Other settings in the file stay as they are.
 touch "$ENV_FILE"
 sed -i '/^SENDER_HOST=/d; /^SENDER_STATE=/d' "$ENV_FILE"
@@ -53,7 +55,9 @@ printf 'SENDER_HOST=%s\nSENDER_STATE=%s\n' "$HOST" "$STATE" >>"$ENV_FILE"
 cat >/usr/local/bin/reloop-sender <<EOF
 #!/bin/sh
 [ "\$(id -u)" = 0 ] || exec sudo "\$0" "\$@"
-[ "\${1:-}" != firewall ] || { shift; exec $(dirname "$APP")/firewall.sh "\$@"; }
+case "\${1:-}" in
+firewall | certificate) script=\$1; shift; exec "$(dirname "$APP")/\$script.sh" "\$@" ;;
+esac
 set -a; . $ENV_FILE; set +a
 cd $STATE && exec runuser -u reloop-sender -- $APP "\$@"
 EOF
@@ -121,7 +125,16 @@ OnUnitInactiveSec=5min
 [Install]
 WantedBy=timers.target
 EOF
-# Wakes it once a day, which is when it renews its certificate if it has to.
+cat >/etc/systemd/system/reloop-sender-certificate.service <<EOF
+[Unit]
+Description=Reloop sender: renew the certificate if it is due
+After=network-online.target
+
+[Service]
+Type=oneshot
+TimeoutStartSec=10min
+ExecStart=$(dirname "$APP")/certificate.sh
+EOF
 cat >/etc/systemd/system/reloop-sender-daily.timer <<EOF
 [Unit]
 Description=Reloop sender: certificate check
@@ -130,7 +143,7 @@ Description=Reloop sender: certificate check
 OnCalendar=daily
 RandomizedDelaySec=6h
 Persistent=yes
-Unit=reloop-sender.service
+Unit=reloop-sender-certificate.service
 
 [Install]
 WantedBy=timers.target
@@ -159,5 +172,8 @@ if [ -n "$RELOOP_IP" ]; then
 	echo
 	reloop-sender firewall on "$RELOOP_IP" || echo "The firewall is NOT on." >&2
 fi
+echo
+echo "Certificate for $HOST:"
+reloop-sender certificate || echo "Try again later with: sudo reloop-sender certificate" >&2
 echo
 echo "When the DNS records are in place, run: reloop-sender check"

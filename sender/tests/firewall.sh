@@ -53,6 +53,19 @@ $server sh "$here/firewall.sh" on 10.99.0.7
 expect "Reloop hands in mail" open "$(reach 7 587)"
 expect "Reloop uses the API" open "$(reach 7 443)"
 expect "a bot cannot reach the mail port" closed "$(reach 8 587)"
+expect "a bot cannot reach 443" closed "$(reach 8 443)"
+# While certificate.sh waits for the certificate, and only then, 443 is open.
+printf '#!/bin/sh\n[ ! -e %s ]\n' "$work/done" > "$work/due"; chmod +x "$work/due"
+printf '#!/bin/sh\nexit 0\n' > "$work/sshd/systemctl"; chmod +x "$work/sshd/systemctl"
+$server env PATH="$work/sshd:$PATH" SENDER_COMMAND="$work/due" sh "$here/certificate.sh" > "$work/cert.log" & renewal=$!
+sleep 1
+expect "443 opens to renew the certificate" open "$(reach 8 443)"
+expect "the mail port stays closed meanwhile" closed "$(reach 8 587)"
+touch "$work/done"; wait $renewal
+expect "and closes again" closed "$(reach 8 443)"
+rm "$work/done"
+$server env PATH="$work/sshd:$PATH" SENDER_COMMAND="$work/due" SENDER_WAIT=2 sh "$here/certificate.sh" > /dev/null 2>&1 || true
+expect "also closes when no certificate comes" closed "$(reach 8 443)"
 expect "a bot cannot reach port 25" closed "$(reach 8 25)"
 expect "nor anything else" closed "$(reach 8 8080)"
 expect "SSH still works" open "$(reach 8 2222)"

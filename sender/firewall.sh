@@ -50,6 +50,8 @@ delete table inet reloop_sender
 table inet reloop_sender {
 	set ssh_seen { type ipv4_addr; flags dynamic, timeout; timeout 10m; size 65535; }
 	set ssh_seen6 { type ipv6_addr; flags dynamic, timeout; timeout 10m; size 65535; }
+	# Open only while certificate.sh asks Let's Encrypt for one.
+	chain certificate { }
 	chain input {
 		type filter hook input priority 0; policy drop;
 		iif "lo" accept
@@ -66,9 +68,7 @@ table inet reloop_sender {
 		tcp dport { $ssh } ct state new add @ssh_seen { ip saddr limit rate over 6/minute burst 6 packets } drop
 		tcp dport { $ssh } ct state new add @ssh_seen6 { ip6 saddr limit rate over 6/minute burst 6 packets } drop
 		tcp dport { $ssh } accept
-		# Let's Encrypt checks the certificate from addresses it does not
-		# publish. The program hangs up on anyone else who comes this way.
-		tcp dport 443 limit rate 30/minute burst 30 packets accept
+		jump certificate
 	}
 }
 EOF

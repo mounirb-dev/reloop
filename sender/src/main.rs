@@ -32,7 +32,8 @@ use tokio_stream::StreamExt;
 
 /// Without work for this long, the service stops until the next connection.
 const LEAVE_AFTER_SECS: i64 = 10;
-const RENEW_AFTER_DAYS: u64 = 55;
+/// certificate.sh makes it while port 443 is open for Let's Encrypt.
+const RENEWING: &str = "/run/reloop-sender-renewing";
 const MEMORY_KB: usize = 128 * 1024;
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
@@ -132,15 +133,32 @@ fn certificate_from_files(cert: &str, key: &str) -> Result<ServerConfig, Error> 
     Ok(ServerConfig::builder().with_no_client_auth().with_single_cert(chain, key)?)
 }
 
-/// Whether Let's Encrypt has to be asked, which needs us to stay for a while.
-fn needs_certificate(cache: &Path) -> bool {
-    let Ok(files) = std::fs::read_dir(cache) else { return true };
-    let newest = files
+/// The newest certificate Let's Encrypt gave us: a file with its key too.
+fn kept_certificate(cache: &Path) -> Option<PathBuf> {
+    std::fs::read_dir(cache)
+        .ok()?
         .flatten()
         .filter(|f| f.file_name().to_string_lossy().starts_with("cached_cert"))
-        .filter_map(|f| f.metadata().ok()?.modified().ok()?.elapsed().ok())
-        .min();
-    newest.is_none_or(|age| age > Duration::from_secs(RENEW_AFTER_DAYS * 24 * 60 * 60))
+        .max_by_key(|f| f.metadata().and_then(|m| m.modified()).ok())
+        .map(|f| f.path())
+}
+
+/// Whether two thirds of its life have passed, which is when it is renewed.
+fn certificate_due(file: &Path) -> Result<bool, Error> {
+    use rustls::pki_types::{CertificateDer, pem::PemObject};
+    let der = CertificateDer::from_pem_file(file)?;
+    let (_, certificate) = x509_parser::parse_x509_certificate(&der).map_err(|e| e.to_string())?;
+    let life = certificate.validity();
+    let (start, end) = (life.not_before.timestamp(), life.not_after.timestamp());
+    Ok(now() >= end - (end - start) / 3)
+}
+
+/// Trust for an ACME server other than Let's Encrypt.
+fn acme_client(root: &str) -> Result<rustls::ClientConfig, Error> {
+    use rustls::pki_types::{CertificateDer, pem::PemObject};
+    let mut roots = rustls::RootCertStore::empty();
+    roots.add(CertificateDer::from_pem_file(root)?)?;
+    Ok(rustls::ClientConfig::builder().with_root_certificates(roots).with_no_client_auth())
 }
 
 async fn serve() -> Result<(), Error> {
@@ -163,17 +181,27 @@ async fn serve() -> Result<(), Error> {
 
     let mut stay_until = 0;
     let mut challenge = None;
-    let mut tls = match (std::env::var("SENDER_TLS_CERT"), std::env::var("SENDER_TLS_KEY")) {
+    let mut tls = 'tls: { match (std::env::var("SENDER_TLS_CERT"), std::env::var("SENDER_TLS_KEY")) {
         (Ok(cert), Ok(key)) => certificate_from_files(&cert, &key)?,
         _ => {
             let cache = state.join("certificates");
-            if needs_certificate(&cache) {
-                stay_until = now() + 180;
+            let kept = kept_certificate(&cache);
+            let renewing = Path::new(RENEWING).exists();
+            if let Some(file) = kept.filter(|_| !renewing).as_ref().and_then(|f| f.to_str()) {
+                // Asking now would fail: the port is closed to Let's Encrypt.
+                break 'tls certificate_from_files(file, file)?;
             }
+            stay_until = now() + if renewing { 300 } else { 60 };
             let mut acme = AcmeConfig::new([host.clone()])
                 .cache(DirCache::new(cache))
-                .directory_lets_encrypt(std::env::var("SENDER_ACME_STAGING").is_err())
-                .state();
+                .directory_lets_encrypt(true);
+            if let Ok(url) = std::env::var("SENDER_ACME_DIRECTORY") {
+                acme = acme.directory(url);
+            }
+            if let Ok(root) = std::env::var("SENDER_ACME_ROOT") {
+                acme = acme.client_tls_config(Arc::new(acme_client(&root)?));
+            }
+            let mut acme = acme.state();
             challenge = Some(acme.challenge_rustls_config());
             let config = acme.default_rustls_config();
             tokio::spawn(async move {
@@ -186,7 +214,7 @@ async fn serve() -> Result<(), Error> {
             });
             (*config).clone()
         }
-    };
+    }};
     let submission_tls = Arc::new(tls.clone());
     tls.alpn_protocols = vec![b"http/1.1".to_vec()];
     let https_tls = Arc::new(tls);
@@ -343,6 +371,7 @@ reloop-sender domain list
 reloop-sender key add <name>        create a key; it is shown once
 reloop-sender key remove <name>
 reloop-sender firewall on <address> let in only your Reloop; also off, status
+reloop-sender certificate            get or renew the certificate, if it is due
 reloop-sender check                 test port 25, reverse DNS, SPF and DKIM";
 
 #[tokio::main(flavor = "current_thread")]
@@ -358,6 +387,15 @@ async fn main() -> Result<(), Error> {
         return serve().await;
     }
     let settings = settings()?;
+    if arguments == ["certificate-due"] {
+        // The exit status is the answer, for certificate.sh.
+        let own = std::env::var("SENDER_TLS_CERT").is_ok();
+        let due = match kept_certificate(&settings.state.join("certificates")) {
+            Some(file) => certificate_due(&file)?,
+            None => true,
+        };
+        std::process::exit(if due && !own { 0 } else { 1 });
+    }
     let store = Store::open(&settings.state)?;
     match arguments[..] {
         ["retry"] => {
