@@ -195,6 +195,7 @@ export const ComposeModal = ({
 	const [toError, setToError] = useState<string | null>(null);
 	const draftTimer = useRef<number | null>(null);
 	const currentDraftId = useRef<string | null>(null);
+	const wasOpen = useRef(false);
 	const editorRef = useRef<ComposeBodyEditorHandle>(null);
 	const htmlRef = useRef(htmlBody);
 	const textRef = useRef(textBody);
@@ -289,7 +290,17 @@ export const ComposeModal = ({
 	}, [reset, remountEditor]);
 
 	useEffect(() => {
-		if (!isOpen) return;
+		if (!isOpen) {
+			wasOpen.current = false;
+			return;
+		}
+		if (!wasOpen.current) {
+			wasOpen.current = true;
+			currentDraftId.current = null;
+		}
+		// Autosave just gave this composer its draft id: reloading that draft would
+		// overwrite whatever was typed while it was being saved.
+		if (draftId && draftId === currentDraftId.current) return;
 		let cancelled = false;
 
 		const hydrate = async () => {
@@ -1362,8 +1373,8 @@ export const ComposeModal = ({
 					</div>
 
 					{/* Footer */}
-					<div className="flex shrink-0 items-center justify-between gap-3 border-mail-border/40 border-t px-5 py-3.5">
-						<div className="flex flex-wrap items-center gap-1.5">
+					<div className="flex shrink-0 items-center justify-between gap-3 border-mail-border/40 border-t px-5 py-3.5 max-sm:gap-2 max-sm:px-3">
+						<div className="flex min-w-0 flex-wrap items-center gap-1.5">
 							<button
 								type="button"
 								onClick={() => fileInputRef.current?.click()}
@@ -1398,7 +1409,7 @@ export const ComposeModal = ({
 								size="small"
 								disabled={isSending}
 								onClick={requestClose}
-								className="gap-1.5"
+								className="gap-1.5 max-sm:hidden"
 							>
 								Cancel
 								<ActionKbd className="w-auto min-w-4 px-1">esc</ActionKbd>
