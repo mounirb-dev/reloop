@@ -191,10 +191,20 @@ export const DNSAutoConnectBanner: React.FC<DNSAutoConnectBannerProps> = ({
 
 	const status = domain?.status || "pending";
 
+	// Verified, but its mail does not come through Cloudflare yet: the link was
+	// left halfway, so the way to finish it has to stay.
+	const mailNotLinked = domain?.dnsRecords?.some(
+		(record) =>
+			record.purpose === "receiving" &&
+			record.value.toLowerCase().includes(".mx.cloudflare.net") &&
+			record.status !== "active",
+	);
+
 	// Show only if domain status is "pending", "verifying", or "failed" and DNS is not yet configured
 	if (
 		!forceShow &&
 		!cloudflareOpen &&
+		!mailNotLinked &&
 		status !== "pending" &&
 		status !== "failed" &&
 		status !== "verifying"
