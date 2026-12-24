@@ -93,11 +93,14 @@ const services = {
 	template: "8019",
 	email: "8022",
 	campaigns: "8027",
-	"app-updates": "8030",
 };
-for (const [name, PORT] of Object.entries(services)) {
-	keep(name, ["bun", "--smol", `services/${name}.js`], { PORT });
-}
+// One process for all: they share their libraries, a quarter of the memory.
+keep("services", ["bun", "--smol", "services.ts"], {
+	SERVICES: JSON.stringify(services),
+});
+keep("app-updates", ["bun", "--smol", "services/app-updates.js"], {
+	PORT: "8030",
+});
 keep(
 	"dashboard",
 	["node", "server.js"],

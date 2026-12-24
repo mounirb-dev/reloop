@@ -8,13 +8,13 @@ ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
 COPY . .
 RUN NODE_ENV=development bun install --frozen-lockfile
 RUN mkdir -p /out/services && \
-	for name in auth domain api-key inbox mail webhook contacts logs workflow template email campaigns; do \
-		(cd apps/backend/$name && bun build src/index.ts --target=bun \
-			--minify-syntax --minify-whitespace \
-			--external playwright \
-			--define 'process.env.NODE_ENV="production"' \
-			--outfile /out/services/$name.js) || exit 1; \
-	done && \
+	bun build $(for name in auth domain api-key inbox mail webhook contacts logs workflow template email campaigns; do \
+			echo apps/backend/$name/src/index.ts; \
+		done) --target=bun --splitting \
+		--minify-syntax --minify-whitespace \
+		--external playwright \
+		--define 'process.env.NODE_ENV="production"' \
+		--outdir /out/services && \
 	bun build install/compose-lite/app-updates.ts --target=bun --outfile /out/services/app-updates.js && \
 	cp install/compose-lite/migrate.ts packages/db/src/migrate-lite.ts && \
 	(cd packages/db && bun build src/migrate-lite.ts --target=bun --outfile /out/services/migrate.js) && \
@@ -22,7 +22,7 @@ RUN mkdir -p /out/services && \
 	cp -r packages/db/migrations /out/migrations && \
 	mkdir /out/node_modules && \
 	cp -rL node_modules/playwright node_modules/playwright-core /out/node_modules/ && \
-	cp install/compose-lite/Caddyfile install/compose-lite/start.ts /out/
+	cp install/compose-lite/Caddyfile install/compose-lite/start.ts install/compose-lite/services.ts /out/
 RUN bun run --filter=fe-dashboard build && \
 	cd apps/frontend/dashboard && \
 	cp -r .next/standalone /out/web && \

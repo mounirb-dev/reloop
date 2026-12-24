@@ -62,8 +62,13 @@ class MessageBus {
 	) {
 		if (!this.nc) throw new Error("Bus not connected. Call connect() first.");
 
+		// Reloading a service in development subscribes again: drop the old one.
+		// In production several services may share this process and this bus.
 		const key = `${event}:${options?.queue ?? ""}`;
-		const existing = this.subscriptions.get(key);
+		const existing =
+			process.env.NODE_ENV === "production"
+				? undefined
+				: this.subscriptions.get(key);
 		if (existing) {
 			try {
 				existing.unsubscribe();
