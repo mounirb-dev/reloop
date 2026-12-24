@@ -11,7 +11,7 @@ RUN mkdir -p /out/services && \
 	for name in auth domain api-key inbox mail webhook contacts logs workflow template email campaigns; do \
 		(cd apps/backend/$name && bun build src/index.ts --target=bun \
 			--minify-syntax --minify-whitespace \
-			--external 'chromium-bidi/*' \
+			--external playwright \
 			--define 'process.env.NODE_ENV="production"' \
 			--outfile /out/services/$name.js) || exit 1; \
 	done && \
@@ -20,6 +20,8 @@ RUN mkdir -p /out/services && \
 	(cd packages/db && bun build src/migrate-lite.ts --target=bun --outfile /out/services/migrate.js) && \
 	(cd packages/db && bunx drizzle-kit export --sql > /out/schema.sql) && \
 	cp -r packages/db/migrations /out/migrations && \
+	mkdir /out/node_modules && \
+	cp -rL node_modules/playwright node_modules/playwright-core /out/node_modules/ && \
 	cp install/compose-lite/Caddyfile install/compose-lite/start.ts /out/
 RUN bun run --filter=fe-dashboard build && \
 	cd apps/frontend/dashboard && \
