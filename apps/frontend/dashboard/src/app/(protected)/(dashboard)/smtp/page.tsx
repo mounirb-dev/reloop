@@ -12,11 +12,12 @@ export const metadata = pageMetadata(
 async function SmtpRelay() {
 	await connection();
 
-	return (
-		<SmtpPage
-			smtpHost={process.env.SMTP_HOSTNAME?.trim() || DEFAULT_SMTP_HOST}
-		/>
-	);
+	const ownHost = process.env.SMTP_HOSTNAME?.trim();
+	// A self-hosted instance without an SMTP port must not advertise ours.
+	const smtpHost =
+		ownHost || (process.env.SELF_HOSTED === "true" ? null : DEFAULT_SMTP_HOST);
+
+	return <SmtpPage smtpHost={smtpHost} />;
 }
 
 export default function SmtpRoute() {

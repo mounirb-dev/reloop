@@ -32,7 +32,7 @@ const darkKbd =
 export function SmtpPage({
 	smtpHost = DEFAULT_SMTP_HOST,
 }: {
-	smtpHost?: string;
+	smtpHost?: string | null;
 }) {
 	const router = useRouter();
 	const { isOrgAdmin } = useOrgPermissions();
@@ -81,18 +81,22 @@ export function SmtpPage({
 						},
 					]
 				: []),
-			{
-				id: "smtp-code",
-				label: "Open SMTP code samples",
-				icon: "code",
-				shortcut: { label: "S", keys: ["s"] },
-				onSelect: () =>
-					window.dispatchEvent(
-						new CustomEvent("api-details:open", {
-							detail: { docSection: "smtp" },
-						}),
-					),
-			},
+			...(smtpHost
+				? [
+						{
+							id: "smtp-code",
+							label: "Open SMTP code samples",
+							icon: "code",
+							shortcut: { label: "S", keys: ["s"] },
+							onSelect: () =>
+								window.dispatchEvent(
+									new CustomEvent("api-details:open", {
+										detail: { docSection: "smtp" },
+									}),
+								),
+						},
+					]
+				: []),
 			{
 				id: "smtp-docs",
 				label: "Go to Docs",
@@ -101,7 +105,7 @@ export function SmtpPage({
 				onSelect: openDocs,
 			},
 		],
-		[canAdd, openAdd],
+		[canAdd, openAdd, smtpHost],
 	);
 	useRegisterCommandActions("smtp", "SMTP", actions);
 
@@ -113,29 +117,33 @@ export function SmtpPage({
 						SMTP
 					</h1>
 					<p className="mt-1 text-sm text-text-sub-600">
-						Send with Reloop's SMTP relay, or connect your own server.
+						{smtpHost
+							? "Send with Reloop's SMTP relay, or connect your own server."
+							: "Connect the SMTP server your emails go out through."}
 					</p>
 				</div>
 
 				<div className="flex shrink-0 items-center gap-2">
-					<SmtpCodeDrawer
-						smtpHost={smtpHost}
-						renderTrigger={({ open }) => (
-							<Button.Root
-								type="button"
-								variant="neutral"
-								mode="stroke"
-								size="small"
-								onClick={open}
-								className="gap-1.5 rounded-xl"
-								aria-keyshortcuts="s"
-							>
-								<Icon name="code" className="h-4 w-4 text-text-sub-600" />
-								Code
-								<ActionKbd>S</ActionKbd>
-							</Button.Root>
-						)}
-					/>
+					{smtpHost && (
+						<SmtpCodeDrawer
+							smtpHost={smtpHost}
+							renderTrigger={({ open }) => (
+								<Button.Root
+									type="button"
+									variant="neutral"
+									mode="stroke"
+									size="small"
+									onClick={open}
+									className="gap-1.5 rounded-xl"
+									aria-keyshortcuts="s"
+								>
+									<Icon name="code" className="h-4 w-4 text-text-sub-600" />
+									Code
+									<ActionKbd>S</ActionKbd>
+								</Button.Root>
+							)}
+						/>
+					)}
 					<Button.Root
 						type="button"
 						variant="neutral"
@@ -151,7 +159,7 @@ export function SmtpPage({
 				</div>
 			</div>
 
-			<ReloopSmtpSection smtpHost={smtpHost} />
+			{smtpHost && <ReloopSmtpSection smtpHost={smtpHost} />}
 
 			<section className="space-y-4 pt-4 pb-8">
 				<div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">

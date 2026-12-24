@@ -1,5 +1,5 @@
 # Reloop in one Compose file: dashboard, phone app, accounts and encryption.
-# Sending goes through a connected provider; there is no mail server here.
+# Mail leaves through the SMTP server or cloud account connected in the dashboard.
 services:
   reloop:
     image: ghcr.io/mounirb-dev/reloop-lite:latest
@@ -13,6 +13,7 @@ services:
       PG_URL: postgresql://reloop:${POSTGRES_PASSWORD}@reloop-db:5432/reloop
       REDIS_URL: redis://:${REDIS_PASSWORD}@reloop-cache:6379
       NATS_URL: nats://reloop-nats:4222
+      KUMOMTA_HTTP_URL: http://reloop-smtp:8000
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET}
       RELOOP_INTERNAL_SECRET: ${RELOOP_INTERNAL_SECRET}
       TRACKING_SECRET: ${TRACKING_SECRET}
@@ -27,6 +28,27 @@ services:
     depends_on:
       - reloop-db
       - reloop-cache
+      - reloop-nats
+      - reloop-smtp
+
+  # Queues and delivers outgoing mail. It publishes no port.
+  reloop-smtp:
+    image: ghcr.io/mounirb-dev/reloop-lite-smtp:latest
+    restart: unless-stopped
+    environment:
+      BASE_URL: https://${RELOOP_DOMAIN}
+      HOST_DOMAIN: ${RELOOP_DOMAIN}
+      HOSTNAME: ${RELOOP_DOMAIN}
+      NODE_ENV: production
+      NATS_URL: nats://reloop-nats:4222
+      KUMOMTA_WEBHOOK_URL: http://reloop:8080/api/domain
+      RELOOP_INTERNAL_SECRET: ${RELOOP_INTERNAL_SECRET}
+      TRACKING_SECRET: ${TRACKING_SECRET}
+      TRACKING_BASE_URL: https://${RELOOP_DOMAIN}
+    volumes:
+      - reloop-smtp-data:/var/spool/kumomta/data
+      - reloop-smtp-meta:/var/spool/kumomta/meta
+    depends_on:
       - reloop-nats
 
   reloop-db:
@@ -56,6 +78,8 @@ services:
 
 volumes:
   reloop-state:
+  reloop-smtp-data:
+  reloop-smtp-meta:
   reloop-postgres:
   reloop-redis:
   reloop-nats:
