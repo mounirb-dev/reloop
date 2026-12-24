@@ -107,6 +107,7 @@ kumo.on('init', function()
   kumo.define_spool {
     name = 'data',
     path = '/var/spool/kumomta/data',
+    kind = 'RocksDB',
     min_free_space = min_free_space,
     min_free_inodes = min_free_inodes,
   }
@@ -114,6 +115,7 @@ kumo.on('init', function()
   kumo.define_spool {
     name = 'meta',
     path = '/var/spool/kumomta/meta',
+    kind = 'RocksDB',
     min_free_space = min_free_space,
     min_free_inodes = min_free_inodes,
   }

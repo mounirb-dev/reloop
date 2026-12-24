@@ -47,6 +47,11 @@
 	handle /api/campaigns* {
 		reverse_proxy 127.0.0.1:8027
 	}
+	# Links and unsubscribe pages of the emails; /_next holds their assets.
+	@links path /redirect/* /preferences/* /_next/*
+	handle @links {
+		reverse_proxy 127.0.0.1:3005
+	}
 	handle /app/* {
 		reverse_proxy 127.0.0.1:8030
 	}

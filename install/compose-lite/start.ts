@@ -11,6 +11,8 @@ const env = {
 	RELOOP_ENV_FILE: `${state}/instance.env`,
 	SELF_HOSTED: "true",
 	MAIL_INTERNAL_BASE_URL: "http://127.0.0.1:8015",
+	// Links in emails come back to this same address.
+	TRACKING_BASE_URL: process.env.TRACKING_BASE_URL || process.env.BASE_URL,
 };
 
 let stopping = false;
@@ -101,5 +103,16 @@ keep(
 	["node", "server.js"],
 	{ PORT: "3000", HOSTNAME: "127.0.0.1" },
 	"/app/web/apps/frontend/dashboard",
+);
+keep(
+	"links",
+	["node", "server.js"],
+	{
+		PORT: "3005",
+		HOSTNAME: "127.0.0.1",
+		INTERNAL_API_URL: "http://127.0.0.1:8014/api/contacts",
+		INTERNAL_MAIL_API_URL: "http://127.0.0.1:8015/api/mail",
+	},
+	"/app/links/apps/frontend/links",
 );
 keep("proxy", ["caddy", "run", "--config", "/app/Caddyfile"]);

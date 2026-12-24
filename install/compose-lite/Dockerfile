@@ -29,6 +29,12 @@ RUN bun run --filter=fe-dashboard build && \
 	cp -r .next/static /out/web/apps/frontend/dashboard/.next/static && \
 	cp -r public /out/web/apps/frontend/dashboard/public && \
 	rm -rf /out/web/node_modules/@img
+RUN bun run --filter=fe-links build && \
+	cd apps/frontend/links && \
+	cp -r .next/standalone /out/links && \
+	cp -r .next/static /out/links/apps/frontend/links/.next/static && \
+	if [ -d public ]; then cp -r public /out/links/apps/frontend/links/public; fi && \
+	rm -rf /out/links/node_modules/@img
 
 FROM docker.io/oven/bun:1.4.5-alpine
 RUN apk add --no-cache nodejs

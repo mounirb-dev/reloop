@@ -6,6 +6,7 @@ on:
     paths:
       - "apps/backend/**"
       - "apps/frontend/dashboard/**"
+      - "apps/frontend/links/**"
       - "packages/**"
       - "install/compose-lite/**"
       - ".github/workflows/reloop-lite.yml"
