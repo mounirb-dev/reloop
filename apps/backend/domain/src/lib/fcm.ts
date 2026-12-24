@@ -8,7 +8,8 @@ import { log } from "evlog";
  *
  * Configure with FIREBASE_SERVICE_ACCOUNT_JSON: the whole key file Firebase
  * gives you (Project settings → Service accounts → Generate new private
- * key), as one line of JSON in the server's .env. Unset: fcmConfigured()
+ * key), as one line of JSON in the server's .env, or that file in base64,
+ * which survives any form or shell. Unset: fcmConfigured()
  * is false and sendPush() is a no-op (fail-open, like the spam scanner).
  */
 
@@ -28,13 +29,22 @@ function loadServiceAccount(): ServiceAccount | null {
 		return null;
 	}
 	try {
-		const parsed = JSON.parse(raw) as ServiceAccount;
+		const json = raw.trim().startsWith("{")
+			? raw
+			: Buffer.from(raw, "base64").toString("utf8");
+		const parsed = JSON.parse(json) as ServiceAccount;
 		serviceAccount =
 			parsed.client_email && parsed.private_key && parsed.project_id
 				? parsed
 				: null;
 	} catch {
 		serviceAccount = null;
+	}
+	if (!serviceAccount) {
+		log.error({
+			message:
+				"FIREBASE_SERVICE_ACCOUNT_JSON is not a Firebase key file: phones get no notifications",
+		});
 	}
 	return serviceAccount;
 }
@@ -114,12 +124,20 @@ export async function sendPush(
 					"Content-Type": "application/json",
 				},
 				body: JSON.stringify({
-					message: { token: pushToken, notification },
+					// Data only: the app draws it on its own channel, open or closed.
+					// High priority wakes a phone that is asleep.
+					message: {
+						token: pushToken,
+						data: notification,
+						android: { priority: "HIGH" },
+					},
 				}),
 			},
 		);
 		if (!response.ok) {
-			log.warn({ message: `FCM send failed: ${response.status} ${await response.text()}` });
+			log.warn({
+				message: `FCM send failed: ${response.status} ${await response.text()}`,
+			});
 		}
 	} catch (error) {
 		log.warn({

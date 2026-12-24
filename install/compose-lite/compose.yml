@@ -26,6 +26,9 @@ services:
       # Optional: receive mail through Cloudflare Email Routing; see
       # apps/backend/inbox/cloudflare-email-worker/README.md
       CLOUDFLARE_INBOUND_SECRET: ${CLOUDFLARE_INBOUND_SECRET:-}
+      # Optional: notifications in the Android app. The Firebase service account
+      # key file, in base64.
+      FIREBASE_SERVICE_ACCOUNT_JSON: ${FIREBASE_SERVICE_ACCOUNT_JSON:-}
       # Optional: sign in with GitHub.
       GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
       GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
