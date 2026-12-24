@@ -5,7 +5,6 @@ import {
 	mergeSpf,
 	publishTxt,
 	receiveThroughCloudflare,
-	removeHostedTracking,
 } from "../src/lib/cloudflare-receiving";
 
 type Row = { id: string; type: string; name: string; content: string };
@@ -128,12 +127,10 @@ test("tells where mail goes, then moves it", async () => {
 	]);
 	expect(records).toEqual(before);
 
-	expect(await receiveThroughCloudflare("good", "example.com")).toEqual({
-		wasHosted: true,
-	});
+	await receiveThroughCloudflare("good", "example.com");
 	expect(mx()).toEqual(["route1.mx.cloudflare.net"]);
 	expect(txt()).toEqual([
-		"v=spf1 include:_spf.mx.cloudflare.net ~all",
+		"v=spf1 include:reloop.sh include:_spf.mx.cloudflare.net ~all",
 		"google-site-verification=1",
 	]);
 });
@@ -168,24 +165,6 @@ test("adds a TXT record once and never replaces one", async () => {
 	expect(await publish("v=DKIM1; p=abc")).toBe(true);
 	expect(await publish("v=DKIM1; p=other")).toBe(false);
 	expect(txt()).toEqual(["v=DKIM1; p=abc"]);
-	expect(
-		await publishTxt(
-			"good",
-			"example.com",
-			"example.com",
-			"v=DKIM1; p=me",
-			true,
-		),
-	).toBe(true);
-	expect(txt()).toEqual(["v=DKIM1; p=me"]);
-});
-
-test("removes only the tracking host of hosted Reloop", async () => {
-	add("CNAME", "link.reloop.sh", "link.example.com");
-	add("CNAME", "notreloop.sh", "link.example.com");
-	add("CNAME", "reloop.sh", "other.example.com");
-	await removeHostedTracking("good", "example.com");
-	expect(records.map((r) => r.content)).toEqual(["notreloop.sh", "reloop.sh"]);
 });
 
 test("puts everything back when a step fails", async () => {
@@ -219,9 +198,6 @@ test("keeps one SPF policy", () => {
 	);
 	expect(mergeSpf('"v=spf1 a mx"')).toBe(
 		"v=spf1 a mx include:_spf.mx.cloudflare.net",
-	);
-	expect(mergeSpf("v=spf1 include:amazonses.com include:reloop.sh ~all")).toBe(
-		"v=spf1 include:amazonses.com include:_spf.mx.cloudflare.net ~all",
 	);
 	const done = "v=spf1 include:_spf.mx.cloudflare.net ~all";
 	expect(mergeSpf(done)).toBe(done);

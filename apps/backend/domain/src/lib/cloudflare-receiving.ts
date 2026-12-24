@@ -4,8 +4,6 @@ import { cloudflareApiBase } from "./cloudflare-email";
 const WORKER = process.env.CLOUDFLARE_INBOUND_WORKER || "reloop-worker";
 const MX_SUFFIX = ".mx.cloudflare.net";
 const SPF_INCLUDE = "include:_spf.mx.cloudflare.net";
-/** The hosted service, which a domain leaves when it moves to this server. */
-const HOSTED_RELOOP = /(^|\.)reloop\.sh\.?$/i;
 
 type DnsRecord = {
 	id: string;
@@ -80,15 +78,9 @@ const recordsAt = (token: string, zoneId: string, type: string, name: string) =>
 const isSpf = (record: DnsRecord) =>
 	/^"?v=spf1(\s|$)/i.test(record.content.trim());
 
-/**
- * Adds Cloudflare to the policy that is there: a domain may only have one.
- * Hosted Reloop loses its permission to send for the domain.
- */
+/** Adds Cloudflare to the policy that is there: a domain may only have one. */
 export function mergeSpf(content: string): string {
-	const policy = content
-		.trim()
-		.replace(/^"|"$/g, "")
-		.replace(/\sinclude:(\S+\.)?reloop\.sh(?=\s|$)/gi, "");
+	const policy = content.trim().replace(/^"|"$/g, "");
 	if (policy.includes(SPF_INCLUDE)) return policy;
 	return /\s[~?+-]?all$/i.test(policy)
 		? policy.replace(/\s([~?+-]?all)$/i, ` ${SPF_INCLUDE} $1`)
@@ -141,57 +133,43 @@ export async function currentMailTargets(
 	};
 }
 
-/**
- * Adds a TXT record unless that name already has one. With `replace`, one that
- * is there is changed to this value.
- */
+/** Adds a TXT record unless that name already has one. */
 export async function publishTxt(
 	token: string,
 	domain: string,
 	name: string,
 	content: string,
-	replace = false,
 ): Promise<boolean> {
 	const { zoneId } = await currentMailTargets(token, domain);
-	const base = `/zones/${zoneId}/dns_records`;
 	const existing = await recordsAt(token, zoneId, "TXT", name);
 	const plain = (value: string) => value.replace(/["\s]/g, "");
-	if (existing.some((r) => plain(r.content) === plain(content))) return true;
-	const [old] = existing;
-	if (old && !replace) return false;
-	if (old) await call(token, "PATCH", `${base}/${old.id}`, { content });
-	else {
-		await call(token, "POST", base, { type: "TXT", name, content, ttl: 1 });
+	if (existing.length) {
+		return existing.some((r) => plain(r.content) === plain(content));
 	}
+	await call(token, "POST", `/zones/${zoneId}/dns_records`, {
+		type: "TXT",
+		name,
+		content,
+		ttl: 1,
+	});
 	return true;
-}
-
-/** Removes the tracking host that hosted Reloop had for this domain. */
-export async function removeHostedTracking(token: string, domain: string) {
-	const { zoneId } = await currentMailTargets(token, domain);
-	const records = await recordsAt(token, zoneId, "CNAME", `link.${domain}`);
-	for (const { id, content } of records) {
-		if (!HOSTED_RELOOP.test(content)) continue;
-		await call(token, "DELETE", `/zones/${zoneId}/dns_records/${id}`);
-	}
 }
 
 /**
  * Sends all of a domain's mail to the Worker: Email Routing on, catch-all to
- * the Worker. Puts the old MX records back if a step fails. Tells whether the
- * domain was on hosted Reloop.
+ * the Worker. Puts the old MX records back if a step fails.
  */
 export async function receiveThroughCloudflare(
 	token: string,
 	domain: string,
-): Promise<{ wasHosted: boolean }> {
+): Promise<void> {
 	const { zoneId, foreign } = await currentMailTargets(token, domain);
 	const base = `/zones/${zoneId}`;
 	const spf = (await recordsAt(token, zoneId, "TXT", domain)).find(isSpf);
 	const merged = spf && mergeSpf(spf.content);
 	const undo: Array<() => Promise<unknown>> = [];
 	try {
-		if (spf && merged && merged !== spf.content.trim().replace(/^"|"$/g, "")) {
+		if (spf && merged && !spf.content.includes(SPF_INCLUDE)) {
 			await call(token, "PATCH", `${base}/dns_records/${spf.id}`, {
 				content: merged,
 			});
@@ -236,9 +214,4 @@ export async function receiveThroughCloudflare(
 				: `${message}. Nothing was changed`,
 		);
 	}
-	return {
-		wasHosted:
-			foreign.some((r) => HOSTED_RELOOP.test(r.content)) ||
-			/include:(\S+\.)?reloop\.sh/i.test(spf?.content ?? ""),
-	};
 }
