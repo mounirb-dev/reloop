@@ -145,6 +145,9 @@ export function StartReceiving({
 				<p className="text-text-strong-950">
 					Mail for {domain} goes to {prepared.current.join(", ")} today. If you
 					go on, new mail arrives here instead. Mail already there stays there.
+					{prepared.current.some((host) => /(^|\.)reloop\.sh\.?$/i.test(host))
+						? " The records that let reloop.sh send for this domain are removed too."
+						: null}
 				</p>
 			) : null}
 			{start.isError ? (

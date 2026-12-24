@@ -21,6 +21,7 @@ import {
 	listZones,
 	publishTxt,
 	receiveThroughCloudflare,
+	removeHostedTracking,
 } from "@reloop/domain/lib/cloudflare-receiving";
 import { redis } from "@reloop/domain/lib/redis";
 import { ensureReceivingMxRecord } from "@reloop/domain/utils/ensure-receiving-mx";
@@ -357,9 +358,14 @@ export async function receiveWithCloudflareController(
 		with: { dnsRecords: { where: isNull(domainDnsRecord.deletedAt) } },
 	});
 	if (!row) throw fail(404, "Domain not found.");
-	await receiveThroughCloudflare(token, row.domain).catch((error: Error) => {
-		throw fail(400, error.message);
-	});
+	const { wasHosted } = await receiveThroughCloudflare(token, row.domain).catch(
+		(error: Error) => {
+			throw fail(400, error.message);
+		},
+	);
+	if (wasHosted) {
+		await removeHostedTracking(token, row.domain).catch(() => {});
+	}
 
 	const verified = row.dnsRecords
 		.filter((r) => r.recordType === "MX" && r.purpose === "receiving")
@@ -369,9 +375,13 @@ export async function receiveWithCloudflareController(
 	const dkim = row.dnsRecords.find((r) => r.value.startsWith("v=DKIM1"));
 	if (
 		dkim &&
-		(await publishTxt(token, row.domain, dkim.fqdn, dkim.value).catch(
-			() => false,
-		))
+		(await publishTxt(
+			token,
+			row.domain,
+			dkim.fqdn,
+			dkim.value,
+			wasHosted,
+		).catch(() => false))
 	) {
 		verified.push(dkim.id);
 	}
