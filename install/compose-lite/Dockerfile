@@ -14,6 +14,7 @@ RUN mkdir -p /out/services && \
 			--define 'process.env.NODE_ENV="production"' \
 			--outfile /out/services/$name.js) || exit 1; \
 	done && \
+	bun build install/compose-lite/app-updates.ts --target=bun --outfile /out/services/app-updates.js && \
 	cp install/compose-lite/migrate.ts packages/db/src/migrate-lite.ts && \
 	(cd packages/db && bun build src/migrate-lite.ts --target=bun --outfile /out/services/migrate.js) && \
 	(cd packages/db && bunx drizzle-kit export --sql > /out/schema.sql) && \

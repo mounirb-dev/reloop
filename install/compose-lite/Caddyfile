@@ -26,6 +26,9 @@
 	handle /api/mail* {
 		reverse_proxy 127.0.0.1:8015
 	}
+	handle /app/* {
+		reverse_proxy 127.0.0.1:8030
+	}
 	handle /api/* {
 		header Content-Type application/json
 		respond `{"message":"This service is not installed on this server"}` 404

@@ -83,6 +83,7 @@ const services = {
 	"api-key": "8012",
 	mail: "8015",
 	inbox: "8028",
+	"app-updates": "8030",
 };
 for (const [name, PORT] of Object.entries(services)) {
 	keep(name, ["bun", "--smol", `services/${name}.js`], { PORT });
