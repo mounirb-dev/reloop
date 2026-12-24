@@ -76,3 +76,12 @@ In the panel, **Settings → Email sending → Connect with AWS**: no keys to co
 The one-time server setup is in [`domain/aws/README.md`](../../domain/aws/README.md).
 AWS still has to grant production access before you can mail unverified
 recipients.
+
+## Push notifications to the Android app
+
+Set `FIREBASE_SERVICE_ACCOUNT_JSON` on the **domain** service to the whole
+contents of a Firebase service-account key, as one line of JSON (Firebase
+console → Project settings → Service accounts → Generate new private key).
+Without it, pairing and mail work the same, there are just no pushes: every
+paired device in the organization gets a notification whenever mail arrives
+anywhere in it, not scoped to a particular mailbox's owner yet.

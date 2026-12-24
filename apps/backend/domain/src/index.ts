@@ -11,6 +11,7 @@ import { domainRoutes } from "@reloop/domain/routes/domain/domain.routes";
 import { agentCardRoute } from "@reloop/domain/routes/landing/agent-card.route";
 import { healthRoute } from "@reloop/domain/routes/landing/health.route";
 import { landingRoute } from "@reloop/domain/routes/landing/landing.route";
+import { initPushNotificationsSubscriber } from "@reloop/domain/subscribers/push-notifications.subscriber";
 import { loader } from "@reloop/domain/utils/loader";
 import { Elysia } from "elysia";
 import { initLogger, log, parseError } from "evlog";
@@ -102,6 +103,7 @@ const domainService = new Elysia({
 	.use(domainRoutes)
 	.onStart(async () => {
 		await loader();
+		await initPushNotificationsSubscriber();
 	})
 	.listen(port, () => {
 		log.info(
