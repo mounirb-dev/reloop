@@ -42,7 +42,8 @@ services:
   reloop-cache:
     image: docker.io/library/redis:7-alpine
     restart: unless-stopped
-    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD}", "--appendonly", "yes"]
+    # One string: some panels rewrite a lone "yes" as a boolean.
+    command: redis-server --requirepass ${REDIS_PASSWORD} --appendonly yes
     volumes:
       - reloop-redis:/data
 
