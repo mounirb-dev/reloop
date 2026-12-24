@@ -1,7 +1,9 @@
 import { afterAll, beforeEach, expect, test } from "bun:test";
 import {
+	currentMailTargets,
 	listZones,
 	mergeSpf,
+	publishTxt,
 	receiveThroughCloudflare,
 } from "../src/lib/cloudflare-receiving";
 
@@ -96,29 +98,25 @@ const worker = {
 };
 
 test("turns receiving on for a domain without mail", async () => {
-	expect(await receiveThroughCloudflare("good", "example.com", false)).toEqual({
-		status: "connected",
-	});
+	expect((await currentMailTargets("good", "example.com")).current).toEqual([]);
+	await receiveThroughCloudflare("good", "example.com");
 	expect(routing).toBe(true);
 	expect(catchAll).toMatchObject(worker);
-	// Again: nothing to confirm, it is already ours.
-	expect(await receiveThroughCloudflare("good", "example.com", false)).toEqual({
-		status: "connected",
-	});
+	// Already ours: nothing to warn about.
+	expect((await currentMailTargets("good", "example.com")).current).toEqual([]);
 });
 
-test("asks before taking mail away from another service", async () => {
+test("tells where mail goes, then moves it", async () => {
 	add("MX", "inbound.reloop.sh");
 	add("TXT", "v=spf1 include:reloop.sh ~all");
 	add("TXT", "google-site-verification=1");
 	const before = structuredClone(records);
-	expect(await receiveThroughCloudflare("good", "example.com", false)).toEqual({
-		status: "confirm",
-		current: ["inbound.reloop.sh"],
-	});
+	expect((await currentMailTargets("good", "example.com")).current).toEqual([
+		"inbound.reloop.sh",
+	]);
 	expect(records).toEqual(before);
 
-	await receiveThroughCloudflare("good", "example.com", true);
+	await receiveThroughCloudflare("good", "example.com");
 	expect(mx()).toEqual(["route1.mx.cloudflare.net"]);
 	expect(txt()).toEqual([
 		"v=spf1 include:reloop.sh include:_spf.mx.cloudflare.net ~all",
@@ -126,15 +124,23 @@ test("asks before taking mail away from another service", async () => {
 	]);
 });
 
-test("asks before replacing a catch-all that forwards mail", async () => {
+test("notices a catch-all that forwards mail", async () => {
 	catchAll = {
 		enabled: true,
 		actions: [{ type: "forward", value: ["me@proton.example"] }],
 	};
-	expect(await receiveThroughCloudflare("good", "example.com", false)).toEqual({
-		status: "confirm",
-		current: ["me@proton.example"],
-	});
+	expect((await currentMailTargets("good", "example.com")).current).toEqual([
+		"me@proton.example",
+	]);
+});
+
+test("adds a TXT record once and never replaces one", async () => {
+	const publish = (value: string) =>
+		publishTxt("good", "example.com", "example.com", value);
+	expect(await publish("v=DKIM1; p=abc")).toBe(true);
+	expect(await publish("v=DKIM1; p=abc")).toBe(true);
+	expect(await publish("v=DKIM1; p=other")).toBe(false);
+	expect(txt()).toEqual(["v=DKIM1; p=abc"]);
 });
 
 test("puts everything back when a step fails", async () => {
@@ -147,7 +153,7 @@ test("puts everything back when a step fails", async () => {
 		add("TXT", "v=spf1 include:reloop.sh ~all");
 		failOn = step;
 		await expect(
-			receiveThroughCloudflare("good", "example.com", true),
+			receiveThroughCloudflare("good", "example.com"),
 		).rejects.toThrow("Nothing was changed");
 		expect(mx()).toEqual(["inbound.reloop.sh"]);
 		expect(txt()).toEqual(["v=spf1 include:reloop.sh ~all"]);
@@ -157,9 +163,9 @@ test("puts everything back when a step fails", async () => {
 test("explains a bad token and an unknown domain", async () => {
 	await expect(listZones("bad")).rejects.toThrow("permissions");
 	expect(await listZones("good")).toEqual([{ id: "z1", name: "example.com" }]);
-	await expect(
-		receiveThroughCloudflare("good", "other.com", true),
-	).rejects.toThrow("cannot see other.com");
+	await expect(currentMailTargets("good", "other.com")).rejects.toThrow(
+		"cannot see other.com",
+	);
 });
 
 test("keeps one SPF policy", () => {

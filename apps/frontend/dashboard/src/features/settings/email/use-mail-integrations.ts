@@ -75,20 +75,51 @@ export function useCloudflareDomains() {
 	});
 }
 
-export type ReceiveResult =
-	| { status: "connected" }
-	| { status: "confirm"; current: string[] };
+export type PreparedDomain = {
+	domainId: string;
+	/** Servers or addresses that get this domain's mail today. */
+	current: string[];
+	hasAddress: boolean;
+};
 
-export function useReceiveWithCloudflare() {
+export function usePrepareReceiving() {
 	return useMutation({
-		mutationFn: async (body: { domain: string; replace?: boolean }) =>
+		mutationFn: async (domain: string) =>
 			(
-				await axios.post<ReceiveResult>(
-					`${BASE}/cloudflare/receive`,
-					body,
+				await axios.post<PreparedDomain>(
+					`${BASE}/cloudflare/prepare`,
+					{ domain },
 					config,
 				)
 			).data,
+	});
+}
+
+export function useStartReceiving() {
+	return useMutation({
+		mutationFn: async (body: {
+			domain: string;
+			domainId: string;
+			/** Created first, so that no message finds the domain empty. */
+			address: string;
+		}) => {
+			if (body.address) {
+				await axios.post(
+					"/api/inbox/v1/mailboxes/create",
+					{
+						domainId: body.domainId,
+						email: `${body.address}@${body.domain}`,
+						displayName: body.address,
+					},
+					config,
+				);
+			}
+			await axios.post(
+				`${BASE}/cloudflare/receive`,
+				{ domainId: body.domainId },
+				config,
+			);
+		},
 	});
 }
 

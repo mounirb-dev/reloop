@@ -8,6 +8,7 @@ import {
 	cloudflareCallbackController,
 	cloudflareDomainsController,
 	disconnectController,
+	prepareReceivingController,
 	receiveWithCloudflareController,
 	saveCloudflareTokenController,
 	startAwsController,
@@ -84,16 +85,26 @@ const account = new Elysia()
 		{ auth: true, rateLimit: true },
 	)
 	.post(
-		"/integrations/cloudflare/receive",
+		"/integrations/cloudflare/prepare",
 		({ body, organizationId, userId }) =>
-			receiveWithCloudflareController({ organizationId, userId }, body),
+			prepareReceivingController({ organizationId, userId }, body.domain),
 		{
 			auth: true,
 			rateLimit: true,
-			body: t.Object({
-				domain: t.String({ minLength: 4, maxLength: 253 }),
-				replace: t.Optional(t.Boolean()),
-			}),
+			body: t.Object({ domain: t.String({ minLength: 4, maxLength: 253 }) }),
+		},
+	)
+	.post(
+		"/integrations/cloudflare/receive",
+		({ body, organizationId, userId }) =>
+			receiveWithCloudflareController(
+				{ organizationId, userId },
+				body.domainId,
+			),
+		{
+			auth: true,
+			rateLimit: true,
+			body: t.Object({ domainId: t.String({ minLength: 1, maxLength: 64 }) }),
 		},
 	)
 	.delete(

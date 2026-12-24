@@ -6,9 +6,11 @@ import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
 import { apiErrorMessage } from "#/features/smtp/own-smtp/use-smtp-providers";
 import {
+	type PreparedDomain,
 	useCloudflareDomains,
-	useReceiveWithCloudflare,
+	usePrepareReceiving,
 	useSaveCloudflareToken,
+	useStartReceiving,
 } from "./use-mail-integrations";
 
 /** Cloudflare's own page for a new token, with the permissions ticked. */
@@ -82,29 +84,111 @@ export function CloudflareTokenForm({ onSaved }: { onSaved: () => void }) {
 	);
 }
 
-export function CloudflareReceiving() {
-	const domains = useCloudflareDomains();
-	const receive = useReceiveWithCloudflare();
-	const [done, setDone] = useState<string[]>([]);
-	const [confirm, setConfirm] = useState<{
-		domain: string;
-		current: string[];
-	} | null>(null);
+function StartReceiving({
+	domain,
+	prepared,
+	onDone,
+	onCancel,
+}: {
+	domain: string;
+	prepared: PreparedDomain;
+	onDone: () => void;
+	onCancel: () => void;
+}) {
+	const start = useStartReceiving();
+	const [address, setAddress] = useState("");
+	const needsAddress = !prepared.hasAddress;
+	const valid = !needsAddress || /^[a-z0-9]+([._-][a-z0-9]+)*$/.test(address);
 
-	const connect = async (domain: string, replace = false) => {
+	const submit = async (event: FormEvent) => {
+		event.preventDefault();
 		try {
-			const result = await receive.mutateAsync({ domain, replace });
-			if (result.status === "confirm") {
-				setConfirm({ domain, current: result.current });
-				return;
-			}
-			setConfirm(null);
-			setDone((list) => [...list, domain]);
+			await start.mutateAsync({
+				domain,
+				domainId: prepared.domainId,
+				address: needsAddress ? address : "",
+			});
 			toast.success(`${domain} now receives mail in Reloop`);
+			onDone();
 		} catch (error) {
 			toast.error(apiErrorMessage(error, "Couldn't connect the domain"), {
 				duration: 15_000,
 			});
+		}
+	};
+
+	return (
+		<form
+			onSubmit={submit}
+			className="space-y-3 rounded-xl bg-bg-weak-50 p-3 text-xs dark:bg-white/[0.06]"
+		>
+			{needsAddress ? (
+				<div className="flex items-center gap-2">
+					<Input.Root size="small" className="w-48">
+						<Input.Wrapper>
+							<Input.Input
+								autoFocus
+								aria-label="Your first address"
+								placeholder="Your first address"
+								value={address}
+								onChange={(e) =>
+									setAddress(e.target.value.trim().toLowerCase())
+								}
+							/>
+						</Input.Wrapper>
+					</Input.Root>
+					<span className="truncate text-sm text-text-sub-600">@{domain}</span>
+				</div>
+			) : null}
+			{prepared.current.length ? (
+				<p className="text-text-strong-950">
+					Mail for {domain} goes to {prepared.current.join(", ")} today. If you
+					go on, new mail arrives here instead. Mail already there stays there.
+				</p>
+			) : null}
+			<div className="flex gap-2">
+				<Button.Root
+					type="submit"
+					variant="primary"
+					mode="filled"
+					size="xsmall"
+					disabled={start.isPending || !valid}
+				>
+					{start.isPending
+						? "Connecting..."
+						: prepared.current.length
+							? "Move it to Reloop"
+							: "Start receiving"}
+				</Button.Root>
+				<Button.Root
+					type="button"
+					variant="neutral"
+					mode="ghost"
+					size="xsmall"
+					disabled={start.isPending}
+					onClick={onCancel}
+				>
+					Cancel
+				</Button.Root>
+			</div>
+		</form>
+	);
+}
+
+export function CloudflareReceiving() {
+	const domains = useCloudflareDomains();
+	const prepare = usePrepareReceiving();
+	const [done, setDone] = useState<string[]>([]);
+	const [open, setOpen] = useState<{
+		domain: string;
+		prepared: PreparedDomain;
+	} | null>(null);
+
+	const choose = async (domain: string) => {
+		try {
+			setOpen({ domain, prepared: await prepare.mutateAsync(domain) });
+		} catch (error) {
+			toast.error(apiErrorMessage(error, "Couldn't check the domain"));
 		}
 	};
 
@@ -115,7 +199,7 @@ export function CloudflareReceiving() {
 					Receive mail at your domains
 				</p>
 				<p className="text-text-sub-600 text-xs">
-					Reloop sets up Cloudflare for you. Create your addresses in{" "}
+					Reloop sets up Cloudflare for you. Add more addresses in{" "}
 					<Link
 						href="/inbox"
 						className="font-medium text-primary-base hover:underline"
@@ -133,56 +217,37 @@ export function CloudflareReceiving() {
 			<ul className="divide-y divide-stroke-soft-100 dark:divide-stroke-soft-100/40">
 				{domains.data?.map((domain) => (
 					<li key={domain} className="space-y-2 py-2">
-						<div className="flex items-center justify-between gap-3">
+						<div className="flex min-h-8 items-center justify-between gap-3">
 							<span className="truncate text-sm">{domain}</span>
 							{done.includes(domain) ? (
 								<span className="font-medium text-success-base text-xs">
 									Receiving
 								</span>
-							) : (
+							) : open?.domain === domain ? null : (
 								<Button.Root
 									type="button"
 									variant="neutral"
 									mode="stroke"
 									size="xsmall"
-									disabled={receive.isPending}
-									onClick={() => connect(domain)}
+									disabled={prepare.isPending}
+									onClick={() => choose(domain)}
 								>
-									{receive.isPending && receive.variables?.domain === domain
-										? "Connecting..."
+									{prepare.isPending && prepare.variables === domain
+										? "Checking..."
 										: "Receive mail here"}
 								</Button.Root>
 							)}
 						</div>
-						{confirm?.domain === domain ? (
-							<div className="space-y-2 rounded-xl bg-bg-weak-50 p-3 text-xs dark:bg-white/[0.06]">
-								<p className="text-text-strong-950">
-									Mail for {domain} goes to {confirm.current.join(", ")} today.
-									If you go on, new mail arrives here instead. Mail already
-									there stays there.
-								</p>
-								<div className="flex gap-2">
-									<Button.Root
-										type="button"
-										variant="primary"
-										mode="filled"
-										size="xsmall"
-										disabled={receive.isPending}
-										onClick={() => connect(domain, true)}
-									>
-										Move it to Reloop
-									</Button.Root>
-									<Button.Root
-										type="button"
-										variant="neutral"
-										mode="ghost"
-										size="xsmall"
-										onClick={() => setConfirm(null)}
-									>
-										Cancel
-									</Button.Root>
-								</div>
-							</div>
+						{open?.domain === domain ? (
+							<StartReceiving
+								domain={domain}
+								prepared={open.prepared}
+								onCancel={() => setOpen(null)}
+								onDone={() => {
+									setDone((list) => [...list, domain]);
+									setOpen(null);
+								}}
+							/>
 						) : null}
 					</li>
 				))}

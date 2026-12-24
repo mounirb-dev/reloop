@@ -87,20 +87,11 @@ export function mergeSpf(content: string): string {
 		: `${policy} ${SPF_INCLUDE}`;
 }
 
-export type ReceivingResult =
-	| { status: "connected" }
-	/** Mail goes elsewhere today; the person has to agree to move it. */
-	| { status: "confirm"; current: string[] };
-
-/**
- * Sends all of a domain's mail to the Worker: Email Routing on, catch-all to
- * the Worker. Puts the old MX records back if a step fails.
- */
-export async function receiveThroughCloudflare(
+/** Where a domain's mail goes today, other than here. Changes nothing. */
+export async function currentMailTargets(
 	token: string,
 	domain: string,
-	replace: boolean,
-): Promise<ReceivingResult> {
+): Promise<{ zoneId: string; foreign: DnsRecord[]; current: string[] }> {
 	const zone = (
 		await call<Array<{ id: string; name: string }>>(
 			token,
@@ -109,7 +100,6 @@ export async function receiveThroughCloudflare(
 		)
 	).find((z) => z.name === domain);
 	if (!zone) throw new Error(`The token cannot see ${domain} in Cloudflare`);
-	const base = `/zones/${zone.id}`;
 
 	const foreign = (await recordsAt(token, zone.id, "MX", domain)).filter(
 		(r) => !r.content.toLowerCase().replace(/\.$/, "").endsWith(MX_SUFFIX),
@@ -118,20 +108,56 @@ export async function receiveThroughCloudflare(
 	const rule = await call<CatchAll | null>(
 		token,
 		"GET",
-		`${base}/email/routing/rules/catch_all`,
+		`/zones/${zone.id}/email/routing/rules/catch_all`,
 	).catch(() => null);
 	const target = rule?.enabled ? rule.actions?.[0] : undefined;
 	const taken =
 		target &&
 		target.type !== "drop" &&
 		!(target.type === "worker" && target.value?.[0] === WORKER);
-	const current = [
-		...foreign.map((r) => r.content),
-		...(taken ? (target.value ?? []) : []),
-	];
-	if (current.length && !replace) return { status: "confirm", current };
+	return {
+		zoneId: zone.id,
+		foreign,
+		current: [
+			...foreign.map((r) => r.content),
+			...(taken ? (target.value ?? []) : []),
+		],
+	};
+}
 
-	const spf = (await recordsAt(token, zone.id, "TXT", domain)).find(isSpf);
+/** Adds a TXT record unless that name already has one. */
+export async function publishTxt(
+	token: string,
+	domain: string,
+	name: string,
+	content: string,
+): Promise<boolean> {
+	const { zoneId } = await currentMailTargets(token, domain);
+	const existing = await recordsAt(token, zoneId, "TXT", name);
+	const plain = (value: string) => value.replace(/["\s]/g, "");
+	if (existing.length) {
+		return existing.some((r) => plain(r.content) === plain(content));
+	}
+	await call(token, "POST", `/zones/${zoneId}/dns_records`, {
+		type: "TXT",
+		name,
+		content,
+		ttl: 1,
+	});
+	return true;
+}
+
+/**
+ * Sends all of a domain's mail to the Worker: Email Routing on, catch-all to
+ * the Worker. Puts the old MX records back if a step fails.
+ */
+export async function receiveThroughCloudflare(
+	token: string,
+	domain: string,
+): Promise<void> {
+	const { zoneId, foreign } = await currentMailTargets(token, domain);
+	const base = `/zones/${zoneId}`;
+	const spf = (await recordsAt(token, zoneId, "TXT", domain)).find(isSpf);
 	const merged = spf && mergeSpf(spf.content);
 	const undo: Array<() => Promise<unknown>> = [];
 	try {
@@ -179,5 +205,4 @@ export async function receiveThroughCloudflare(
 				: `${message}. Nothing was changed`,
 		);
 	}
-	return { status: "connected" };
 }

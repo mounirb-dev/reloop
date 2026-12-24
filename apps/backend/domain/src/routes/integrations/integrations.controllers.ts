@@ -1,7 +1,12 @@
 import { randomBytes } from "node:crypto";
 import { decryptSecretStrict } from "@reloop/db";
 import { db } from "@reloop/db/client";
-import { cloudConnection, domain as domainTable } from "@reloop/db/schema";
+import {
+	cloudConnection,
+	domainDnsRecord,
+	domain as domainTable,
+	mailbox,
+} from "@reloop/db/schema";
 import { isSelfHosted } from "@reloop/db/self-hosted";
 import { resolver } from "@reloop/dns/resolver";
 import { domainConfig } from "@reloop/domain/domain.config";
@@ -12,12 +17,14 @@ import {
 	cloudflareToken,
 } from "@reloop/domain/lib/cloudflare-oauth";
 import {
+	currentMailTargets,
 	listZones,
+	publishTxt,
 	receiveThroughCloudflare,
 } from "@reloop/domain/lib/cloudflare-receiving";
 import { redis } from "@reloop/domain/lib/redis";
 import { ensureReceivingMxRecord } from "@reloop/domain/utils/ensure-receiving-mx";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { createError } from "evlog";
 import { createDomainController } from "../domain/create-domain/create-domain.controllers";
 import { connectAmazonSesController } from "../smtp-provider/connect-amazon-ses/connect-amazon-ses.controllers";
@@ -268,16 +275,21 @@ export async function cloudflareDomainsController({ organizationId }: Owner) {
 	return { domains: zones.map((z) => z.name).sort() };
 }
 
-/** One click: the domain in Reloop, and its mail coming in through Cloudflare. */
-export async function receiveWithCloudflareController(
+/**
+ * Gets a domain ready before its mail moves: added to Reloop and usable for
+ * addresses. Seeing it in the person's Cloudflare is the proof of ownership.
+ */
+export async function prepareReceivingController(
 	{ organizationId, userId }: Owner,
-	body: { domain: string; replace?: boolean },
+	input: string,
 ) {
 	const token = await requireCloudflareToken(organizationId);
-	if (!process.env.CLOUDFLARE_INBOUND_SECRET) {
-		throw fail(400, "CLOUDFLARE_INBOUND_SECRET is not set on the server.");
-	}
-	const name = body.domain.trim().toLowerCase();
+	const name = input.trim().toLowerCase();
+	const { current } = await currentMailTargets(token, name).catch(
+		(error: Error) => {
+			throw fail(502, error.message);
+		},
+	);
 	const find = () =>
 		db.query.domain.findFirst({
 			where: and(
@@ -285,19 +297,10 @@ export async function receiveWithCloudflareController(
 				eq(domainTable.organizationId, organizationId),
 				isNull(domainTable.deletedAt),
 			),
-			columns: { id: true },
+			columns: { id: true, status: true },
 		});
-	let known = await find();
-	const result = await receiveThroughCloudflare(
-		token,
-		name,
-		body.replace ?? false,
-	).catch((error: Error) => {
-		throw fail(502, error.message);
-	});
-	if (result.status === "confirm") return result;
-
-	if (!known) {
+	let row = await find();
+	if (!row) {
 		await createDomainController({
 			organizationId,
 			userId,
@@ -305,21 +308,79 @@ export async function receiveWithCloudflareController(
 			click_tracking: false,
 			open_tracking: false,
 		} as Parameters<typeof createDomainController>[0]);
-		known = await find();
+		row = await find();
 	}
-	if (known) {
+	if (!row) throw fail(500, "Couldn't add the domain to Reloop.");
+	if (row.status === "suspended") throw fail(403, "This domain is suspended.");
+	await db
+		.update(domainTable)
+		.set({
+			status: "active",
+			userVerifiedDomain: true,
+			systemVerified: true,
+			verificationFailedReason: null,
+			lastVerifiedAt: new Date(),
+			isSendingEmailEnabled: true,
+			isReceivingEmailEnabled: true,
+		})
+		.where(eq(domainTable.id, row.id));
+	await ensureReceivingMxRecord({
+		domainId: row.id,
+		organizationId,
+		userId,
+		domain: name,
+	});
+	const address = await db.query.mailbox.findFirst({
+		where: eq(mailbox.domainId, row.id),
+		columns: { id: true },
+	});
+	return { domainId: row.id, current, hasAddress: Boolean(address) };
+}
+
+/** Moves the domain's mail here. Runs after `prepareReceivingController`. */
+export async function receiveWithCloudflareController(
+	{ organizationId }: Owner,
+	domainId: string,
+) {
+	const token = await requireCloudflareToken(organizationId);
+	if (!process.env.CLOUDFLARE_INBOUND_SECRET) {
+		throw fail(400, "CLOUDFLARE_INBOUND_SECRET is not set on the server.");
+	}
+	const row = await db.query.domain.findFirst({
+		where: and(
+			eq(domainTable.id, domainId),
+			eq(domainTable.organizationId, organizationId),
+			isNull(domainTable.deletedAt),
+		),
+		columns: { id: true, domain: true },
+		with: { dnsRecords: { where: isNull(domainDnsRecord.deletedAt) } },
+	});
+	if (!row) throw fail(404, "Domain not found.");
+	await receiveThroughCloudflare(token, row.domain).catch((error: Error) => {
+		throw fail(502, error.message);
+	});
+
+	const verified = row.dnsRecords
+		.filter((r) => r.recordType === "MX" && r.purpose === "receiving")
+		.map((r) => r.id);
+	// Our own signature lets mail pass a strict DMARC policy whichever server
+	// sends it. The SPF record is left to that server's owner.
+	const dkim = row.dnsRecords.find((r) => r.value.startsWith("v=DKIM1"));
+	if (
+		dkim &&
+		(await publishTxt(token, row.domain, dkim.fqdn, dkim.value).catch(
+			() => false,
+		))
+	) {
+		verified.push(dkim.id);
+	}
+	if (verified.length) {
 		await db
-			.update(domainTable)
-			.set({ isSendingEmailEnabled: true, isReceivingEmailEnabled: true })
-			.where(eq(domainTable.id, known.id));
-		await ensureReceivingMxRecord({
-			domainId: known.id,
-			organizationId,
-			userId,
-			domain: name,
-		});
+			.update(domainDnsRecord)
+			.set({ status: "active", verificationError: null })
+			.where(inArray(domainDnsRecord.id, verified));
 	}
-	return result;
+	return { ok: true };
 }
 
 export async function addDomainsController({
