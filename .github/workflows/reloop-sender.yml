@@ -55,6 +55,7 @@ jobs:
           sha256sum "reloop-sender-${{ matrix.arch }}" > "reloop-sender-${{ matrix.arch }}.sha256"
       - name: Install it as on a real server
         run: |
+          trap 'sudo journalctl -b --no-pager -n 80 -u "reloop-sender*"; systemctl status --no-pager "reloop-sender*" | head -60' ERR
           sudo SENDER_FILES="file://$PWD/sender/out" sh sender/install.sh send.example.com example.com | sed 's/rs_[0-9a-f]*/rs_…/'
           sudo reloop-sender domain list | grep -x example.com
           # No public name here, so no certificate from Let's Encrypt.
@@ -62,13 +63,14 @@ jobs:
           sudo install -o reloop-sender -m 600 key.pem cert.pem /var/lib/reloop-sender/
           printf 'SENDER_TLS_CERT=%s\nSENDER_TLS_KEY=%s\n' /var/lib/reloop-sender/cert.pem /var/lib/reloop-sender/key.pem |
             sudo tee -a /etc/reloop-sender.env > /dev/null
-          ! systemctl is-active --quiet reloop-sender.service
+          sudo systemctl stop reloop-sender.service
+          test "$(systemctl is-active reloop-sender.service)" = inactive
           test "$(curl -sk https://127.0.0.1/health)" = ok
           systemctl is-active reloop-sender.service
           systemctl show reloop-sender.service -p MemoryCurrent
           timeout 5 bash -c 'exec 3<> /dev/tcp/127.0.0.1/587; read -r line <&3; echo "$line"' | grep "^220 send.example.com"
           sleep 45
-          ! systemctl is-active --quiet reloop-sender.service
+          test "$(systemctl is-active reloop-sender.service)" = inactive
           test "$(systemctl show reloop-sender.service -p Result --value)" = success
           sudo systemctl start reloop-sender-retry.service
           sudo systemctl is-enabled reloop-sender.socket reloop-sender-retry.timer reloop-sender-daily.timer
