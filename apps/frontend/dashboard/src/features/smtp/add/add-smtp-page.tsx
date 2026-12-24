@@ -29,8 +29,6 @@ import { TestEmailPreview } from "./test-email-preview";
 export function AddSmtpPage() {
 	const router = useRouter();
 	const save = useSaveSmtpProvider();
-	// Cloudflare needs only a token: Reloop sends over its HTTPS API.
-	const [cloudflare, setCloudflare] = useState(true);
 
 	const [domain, setDomain] = useState("");
 	const [host, setHost] = useState("");
@@ -52,15 +50,10 @@ export function AddSmtpPage() {
 			: !domainValid
 				? "Enter a valid domain, like example.com."
 				: null,
-		host: cloudflare || host.trim() ? null : "Enter your SMTP server's host.",
-		port: cloudflare || portValid ? null : "Use 1–65535.",
-		username:
-			cloudflare || username.trim() ? null : "Enter your SMTP username.",
-		password: password
-			? null
-			: cloudflare
-				? "Paste your Cloudflare API token."
-				: "Enter your SMTP password.",
+		host: host.trim() ? null : "Enter your SMTP server's host.",
+		port: portValid ? null : "Use 1–65535.",
+		username: username.trim() ? null : "Enter your SMTP username.",
+		password: password ? null : "Enter your SMTP password.",
 	};
 	const canSubmit = Object.values(fieldErrors).every((e) => e === null);
 	const errorFor = (key: keyof typeof fieldErrors) =>
@@ -110,11 +103,10 @@ export function AddSmtpPage() {
 			const provider = await save.mutateAsync({
 				input: {
 					domain: cleanDomain,
-					host: cloudflare ? "api.cloudflare.com" : host.trim(),
-					port: cloudflare ? 443 : portNumber,
+					host: host.trim(),
+					port: portNumber,
 					security: "starttls",
-					// "api_token" means: work out the account id from the token.
-					username: username.trim() || "api_token",
+					username: username.trim(),
 					password,
 				},
 			});
@@ -149,45 +141,12 @@ export function AddSmtpPage() {
 							Step 1 of 2
 						</p>
 						<h1 className="font-semibold text-title-h6 leading-8">
-							{cloudflare ? "Connect Cloudflare" : "Connect to SMTP Server"}
+							Connect to SMTP Server
 						</h1>
 						<p className="text-text-sub-600 text-xs">
-							{cloudflare
-								? "Send through Cloudflare over HTTPS. No port 25, no SPF or DKIM to set up here."
-								: "Send through your own server. Next, we'll email you a test."}
+							Send through your own server. Next, we'll email you a test.
 						</p>
 					</div>
-
-					<fieldset
-						aria-label="Provider"
-						className="mt-2 grid grid-cols-2 gap-1 rounded-10 bg-bg-weak-50 p-1"
-					>
-						{[
-							{ value: true, label: "Cloudflare" },
-							{ value: false, label: "Other SMTP" },
-						].map((option) => (
-							<button
-								key={option.label}
-								type="button"
-								aria-pressed={cloudflare === option.value}
-								disabled={busy}
-								onClick={() => {
-									setCloudflare(option.value);
-									setUsername("");
-									setPassword("");
-									setError(null);
-									setShowErrors(false);
-								}}
-								className={`rounded-8 py-1.5 font-medium text-label-sm transition-colors ${
-									cloudflare === option.value
-										? "bg-bg-white-0 text-text-strong-950 shadow-regular-xs"
-										: "text-text-sub-600 hover:text-text-strong-950"
-								}`}
-							>
-								{option.label}
-							</button>
-						))}
-					</fieldset>
 
 					<form onSubmit={onSubmit} className="mt-6 flex w-full flex-col gap-4">
 						<Field
@@ -209,130 +168,85 @@ export function AddSmtpPage() {
 							/>
 						</Field>
 
-						{cloudflare ? (
-							<div className="flex flex-col gap-4">
+						<div className="space-y-2">
+							<div className="grid grid-cols-[1fr_92px] gap-3">
 								<Field
-									id="smtp-password"
-									label="API token"
+									id="smtp-host"
+									label="SMTP host"
 									required
-									error={errorFor("password")}
+									error={errorFor("host")}
+								>
+									<AutocompleteInput
+										id="smtp-host"
+										hasError={!!errorFor("host")}
+										value={host}
+										onChange={setHost}
+										onSelect={(s) => applyHost(s.value)}
+										suggestions={hostOptions}
+										placeholder="smtp.sendgrid.net"
+										disabled={busy}
+									/>
+								</Field>
+								<Field
+									id="smtp-port"
+									label="Port"
+									required
+									error={errorFor("port")}
 								>
 									<TextInput
-										id="smtp-password"
-										hasError={!!errorFor("password")}
-										value={password}
-										onChange={setPassword}
-										type="password"
-										placeholder="Token with “Email Sending: Edit”"
+										id="smtp-port"
+										hasError={!!errorFor("port")}
+										value={port}
+										onChange={(value) =>
+											setPort(value.replace(/\D/g, "").slice(0, 5))
+										}
+										inputMode="numeric"
 										disabled={busy}
 									/>
 								</Field>
-								<Field id="smtp-username" label="Account ID (optional)">
-									<TextInput
-										id="smtp-username"
-										value={username}
-										onChange={setUsername}
-										placeholder="Read from the token if left empty"
-										disabled={busy}
-									/>
-								</Field>
-								<p className="text-text-sub-600 text-xs">
-									In Cloudflare, onboard your domain under Email Service → Email
-									Sending, then{" "}
-									<a
-										href="https://dash.cloudflare.com/profile/api-tokens"
-										target="_blank"
-										rel="noreferrer"
-										className="underline underline-offset-2"
-									>
-										create the token
-									</a>
-									.
-								</p>
 							</div>
-						) : (
-							<>
-								<div className="space-y-2">
-									<div className="grid grid-cols-[1fr_92px] gap-3">
-										<Field
-											id="smtp-host"
-											label="SMTP host"
-											required
-											error={errorFor("host")}
-										>
-											<AutocompleteInput
-												id="smtp-host"
-												hasError={!!errorFor("host")}
-												value={host}
-												onChange={setHost}
-												onSelect={(s) => applyHost(s.value)}
-												suggestions={hostOptions}
-												placeholder="smtp.sendgrid.net"
-												disabled={busy}
-											/>
-										</Field>
-										<Field
-											id="smtp-port"
-											label="Port"
-											required
-											error={errorFor("port")}
-										>
-											<TextInput
-												id="smtp-port"
-												hasError={!!errorFor("port")}
-												value={port}
-												onChange={(value) =>
-													setPort(value.replace(/\D/g, "").slice(0, 5))
-												}
-												inputMode="numeric"
-												disabled={busy}
-											/>
-										</Field>
-									</div>
-								</div>
+						</div>
 
-								<div className="flex flex-col gap-4">
-									<Field
-										id="smtp-username"
-										label="Username"
-										required
-										error={errorFor("username")}
-									>
-										<TextInput
-											id="smtp-username"
-											hasError={!!errorFor("username")}
-											value={username}
-											onChange={(value) => {
-												setUsername(value);
-												// Mailbox logins (you@example.com) reveal the sending domain.
-												const login = value.match(/@([^@\s]+\.[^@\s]+)$/)?.[1];
-												if (login && domain.trim() === "") {
-													setDomain(login.toLowerCase());
-												}
-											}}
-											placeholder="username"
-											disabled={busy}
-										/>
-									</Field>
-									<Field
-										id="smtp-password"
-										label="Password"
-										required
-										error={errorFor("password")}
-									>
-										<TextInput
-											id="smtp-password"
-											hasError={!!errorFor("password")}
-											value={password}
-											onChange={setPassword}
-											type="password"
-											placeholder="••••••••"
-											disabled={busy}
-										/>
-									</Field>
-								</div>
-							</>
-						)}
+						<div className="flex flex-col gap-4">
+							<Field
+								id="smtp-username"
+								label="Username"
+								required
+								error={errorFor("username")}
+							>
+								<TextInput
+									id="smtp-username"
+									hasError={!!errorFor("username")}
+									value={username}
+									onChange={(value) => {
+										setUsername(value);
+										// Mailbox logins (you@example.com) reveal the sending domain.
+										const login = value.match(/@([^@\s]+\.[^@\s]+)$/)?.[1];
+										if (login && domain.trim() === "") {
+											setDomain(login.toLowerCase());
+										}
+									}}
+									placeholder="username"
+									disabled={busy}
+								/>
+							</Field>
+							<Field
+								id="smtp-password"
+								label="Password"
+								required
+								error={errorFor("password")}
+							>
+								<TextInput
+									id="smtp-password"
+									hasError={!!errorFor("password")}
+									value={password}
+									onChange={setPassword}
+									type="password"
+									placeholder="••••••••"
+									disabled={busy}
+								/>
+							</Field>
+						</div>
 
 						<AnimatePresence initial={false}>
 							{error ? (
@@ -360,8 +274,8 @@ export function AddSmtpPage() {
 					<TestEmailPreview
 						from={domainValid ? `hello@${cleanDomain}` : ""}
 						to=""
-						host={cloudflare ? "api.cloudflare.com" : host.trim()}
-						port={cloudflare ? "443" : port}
+						host={host.trim()}
+						port={port}
 						state={{ kind: "idle" }}
 					/>
 				</div>
