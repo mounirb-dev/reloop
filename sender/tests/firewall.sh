@@ -30,6 +30,24 @@ except OSError: print('closed')"
 }
 expect() { [ "$2" = "$3" ] && echo "ok: $1" || { echo "FAILED: $1 ($3)"; exit 1; }; }
 
+# Finding the SSH port, with each of the commands that may know it, alone.
+found() { env -i PATH="$work/$1:/usr/bin:/bin" "${2:-A=}" sh "$here/firewall.sh" ssh-ports 2>/dev/null | paste -sd, -; }
+for tool in none sshd ss socket; do mkdir "$work/$tool"; for c in sshd ss systemctl; do printf '#!/bin/sh\nexit 1\n' > "$work/$tool/$c"; done; done
+printf '#!/bin/sh\necho "port 2201"\n' > "$work/sshd/sshd"
+cat > "$work/ss/ss" <<'P'
+#!/bin/sh
+# A system where the last port in the list is not SSH.
+a='LISTEN 0 128 0.0.0.0:2202 0.0.0.0:* users:(("sshd",pid=1,fd=3))' b='LISTEN 0 128 0.0.0.0:443 0.0.0.0:* users:(("systemd",pid=1,fd=4))'
+case $* in *2202) echo "$a" ;; *443) echo "$b" ;; *) echo "$a"; echo "$b" ;; esac
+P
+printf '#!/bin/sh\necho "Listen=[::]:2203 (Stream)"\n' > "$work/socket/systemctl"
+chmod +x "$work"/*/*
+expect "SSH port from its settings" 2201 "$(found sshd)"
+expect "SSH port from who listens" 2202 "$(found ss)"
+expect "SSH port from its systemd socket" 2203 "$(found socket)"
+expect "SSH port from the open session" 2204 "$(found none 'SSH_CONNECTION=1.2.3.4 5 6.7.8.9 2204')"
+expect "SSH port given by hand" 2205 "$(found none SENDER_SSH_PORT=2205)"
+
 expect "open before the firewall" open "$(reach 8 8080)"
 $server sh "$here/firewall.sh" on 10.99.0.7
 expect "Reloop hands in mail" open "$(reach 7 587)"

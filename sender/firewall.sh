@@ -17,19 +17,21 @@ setting() { sed -n "s/^$1=//p" "$ENV_FILE" 2>/dev/null | tail -1; }
 # Where SSH listens, from every place that knows: closing it would lock people out.
 ssh_ports() {
 	{
-		sshd -T 2>/dev/null | sed -n 's/^port //p'
+		# Each one may be missing or fail; the others still count.
+		sshd -T 2>/dev/null | sed -n 's/^port //p' || true
 		ss -Hltnp 2>/dev/null | grep -E '"(sshd|systemd)"' | awk '{print $4}' | sed 's/.*://' |
 			while read -r port; do
-				ss -Hltnp "sport = :$port" | grep -q '"sshd"' && echo "$port"
-			done
+				if ss -Hltnp "sport = :$port" | grep -q '"sshd"'; then echo "$port"; fi
+			done || true
 		systemctl show ssh.socket sshd.socket -p Listen 2>/dev/null |
-			sed -n 's/.*:\([0-9][0-9]*\) (Stream).*/\1/p'
+			sed -n 's/.*:\([0-9][0-9]*\) (Stream).*/\1/p' || true
 		echo "${SSH_CONNECTION:-}" | awk '{print $4}'
 		echo "${SENDER_SSH_PORT:-}"
-	} | grep -E '^[0-9]+$' | sort -un
+	} | grep -E '^[0-9]+$' | sort -un || true
 }
 
 case ${1:-status} in
+ssh-ports) ssh_ports ;; # For the tests.
 on)
 	shift
 	command -v nft >/dev/null || fail "Install nftables first: apt install nftables"
