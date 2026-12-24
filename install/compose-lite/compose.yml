@@ -23,6 +23,9 @@ services:
       SETUP_MODE: "true"
       ADMIN_SETUP_KEY: ${ADMIN_SETUP_KEY}
       DISABLE_SIGNUP: "true"
+      # Optional: sign in with GitHub.
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
     volumes:
       - reloop-state:/data
     depends_on:
