@@ -44,6 +44,7 @@ const awsRegion = () => process.env.AWS_CONNECT_REGION || "eu-west-1";
 const cfRedirectUri = () =>
 	`${baseUrl()}/api/domain/v1/integrations/cloudflare/callback`;
 
+// Never 502: a proxy such as Cloudflare swaps its own page for that message.
 const fail = (status: number, message: string) =>
 	createError({ status, message, why: message });
 
@@ -270,7 +271,7 @@ async function requireCloudflareToken(organizationId: string) {
 export async function cloudflareDomainsController({ organizationId }: Owner) {
 	const token = await requireCloudflareToken(organizationId);
 	const zones = await listZones(token).catch((error: Error) => {
-		throw fail(502, error.message);
+		throw fail(400, error.message);
 	});
 	return { domains: zones.map((z) => z.name).sort() };
 }
@@ -287,7 +288,7 @@ export async function prepareReceivingController(
 	const name = input.trim().toLowerCase();
 	const { current } = await currentMailTargets(token, name).catch(
 		(error: Error) => {
-			throw fail(502, error.message);
+			throw fail(400, error.message);
 		},
 	);
 	const find = () =>
@@ -357,7 +358,7 @@ export async function receiveWithCloudflareController(
 	});
 	if (!row) throw fail(404, "Domain not found.");
 	await receiveThroughCloudflare(token, row.domain).catch((error: Error) => {
-		throw fail(502, error.message);
+		throw fail(400, error.message);
 	});
 
 	const verified = row.dnsRecords

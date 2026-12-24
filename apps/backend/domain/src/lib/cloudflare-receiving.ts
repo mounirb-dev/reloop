@@ -109,7 +109,15 @@ export async function currentMailTargets(
 		token,
 		"GET",
 		`/zones/${zone.id}/email/routing/rules/catch_all`,
-	).catch(() => null);
+	).catch((error: Error) => {
+		// Say so now, before any mail moves. Other answers mean "not set up yet".
+		if (/answered 40[13]/.test(error.message)) {
+			throw new Error(
+				'The token is missing the zone permission "Email Routing Rules: Edit". Add it to the token in Cloudflare and try again',
+			);
+		}
+		return null;
+	});
 	const target = rule?.enabled ? rule.actions?.[0] : undefined;
 	const taken =
 		target &&

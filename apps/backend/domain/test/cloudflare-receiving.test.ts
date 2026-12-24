@@ -12,6 +12,7 @@ let records: Row[];
 let catchAll: Record<string, unknown>;
 let routing: boolean;
 let failOn: string | null;
+let failStatus = 400;
 let next = 1;
 const add = (type: string, content: string, name = "example.com") =>
 	records.push({ id: `r${next++}`, type, name, content });
@@ -30,7 +31,7 @@ const cloudflare = Bun.serve({
 		if (failOn === key) {
 			return Response.json(
 				{ success: false, errors: [{ message: "no such worker" }] },
-				{ status: 400 },
+				{ status: failStatus },
 			);
 		}
 		const id = url.pathname.split("/dns_records/")[1];
@@ -86,6 +87,7 @@ beforeEach(() => {
 	catchAll = { enabled: false, actions: [{ type: "drop" }] };
 	routing = false;
 	failOn = null;
+	failStatus = 400;
 });
 afterAll(() => {
 	cloudflare.stop(true);
@@ -132,6 +134,19 @@ test("notices a catch-all that forwards mail", async () => {
 	expect((await currentMailTargets("good", "example.com")).current).toEqual([
 		"me@proton.example",
 	]);
+});
+
+test("names the permission a token lacks before moving mail", async () => {
+	add("MX", "inbound.reloop.sh");
+	failOn = "GET /email/routing/rules/catch_all";
+	failStatus = 403;
+	await expect(currentMailTargets("good", "example.com")).rejects.toThrow(
+		"Email Routing Rules",
+	);
+	await expect(receiveThroughCloudflare("good", "example.com")).rejects.toThrow(
+		"Email Routing Rules",
+	);
+	expect(mx()).toEqual(["inbound.reloop.sh"]);
 });
 
 test("adds a TXT record once and never replaces one", async () => {

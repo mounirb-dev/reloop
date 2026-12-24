@@ -104,6 +104,7 @@ export function useStartReceiving() {
 			domainId: string;
 			/** Created first, so that no message finds the domain empty. */
 			address: string;
+			onAddressCreated: () => void;
 		}) => {
 			if (body.address) {
 				await axios.post(
@@ -115,6 +116,7 @@ export function useStartReceiving() {
 					},
 					config,
 				);
+				body.onAddressCreated();
 			}
 			await axios.post(
 				`${BASE}/cloudflare/receive`,

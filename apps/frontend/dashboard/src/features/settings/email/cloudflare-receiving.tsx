@@ -97,7 +97,9 @@ export function StartReceiving({
 }) {
 	const start = useStartReceiving();
 	const [address, setAddress] = useState("");
-	const needsAddress = !prepared.hasAddress;
+	// Kept when a later step fails, so that trying again does not add it twice.
+	const [created, setCreated] = useState(false);
+	const needsAddress = !prepared.hasAddress && !created;
 	const valid = !needsAddress || /^[a-z0-9]+([._-][a-z0-9]+)*$/.test(address);
 
 	const submit = async (event: FormEvent) => {
@@ -107,13 +109,12 @@ export function StartReceiving({
 				domain,
 				domainId: prepared.domainId,
 				address: needsAddress ? address : "",
+				onAddressCreated: () => setCreated(true),
 			});
 			toast.success(`${domain} now receives mail in Reloop`);
 			onDone();
-		} catch (error) {
-			toast.error(apiErrorMessage(error, "Couldn't connect the domain"), {
-				duration: 15_000,
-			});
+		} catch {
+			// Shown in the form.
 		}
 	};
 
@@ -144,6 +145,11 @@ export function StartReceiving({
 				<p className="text-text-strong-950">
 					Mail for {domain} goes to {prepared.current.join(", ")} today. If you
 					go on, new mail arrives here instead. Mail already there stays there.
+				</p>
+			) : null}
+			{start.isError ? (
+				<p role="alert" className="break-words text-error-base">
+					{apiErrorMessage(start.error, "Couldn't connect the domain")}
 				</p>
 			) : null}
 			<div className="flex gap-2">
