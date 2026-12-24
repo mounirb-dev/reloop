@@ -1,0 +1,115 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Connects this AWS account to your Reloop: an IAM user limited to adding SES
+  domains and sending, whose key is handed to Reloop. Delete the stack to
+  disconnect.
+
+Parameters:
+  CallbackUrl:
+    Type: String
+    AllowedPattern: "https://.+"
+    Description: Your Reloop address (filled in by the button).
+  Token:
+    Type: String
+    Description: One-time code (filled in by the button).
+
+Resources:
+  SesUser:
+    Type: AWS::IAM::User
+    Properties:
+      Policies:
+        - PolicyName: reloop-ses
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - ses:CreateEmailIdentity
+                  - ses:GetEmailIdentity
+                  - ses:SendRawEmail
+                Resource: "*"
+
+  NotifyRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: reloop-ses-key
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - iam:CreateAccessKey
+                  - iam:ListAccessKeys
+                  - iam:DeleteAccessKey
+                Resource: !GetAtt SesUser.Arn
+
+  NotifyFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      Runtime: python3.13
+      Handler: index.handler
+      Timeout: 60
+      Role: !GetAtt NotifyRole.Arn
+      Code:
+        ZipFile: |
+          import json
+          import urllib.request
+          import boto3
+          import cfnresponse
+
+          iam = boto3.client("iam")
+
+
+          def delete_keys(user):
+              for key in iam.list_access_keys(UserName=user)["AccessKeyMetadata"]:
+                  iam.delete_access_key(UserName=user, AccessKeyId=key["AccessKeyId"])
+
+
+          def connect(props):
+              # The key is made here so it never shows up in CloudFormation.
+              key = iam.create_access_key(UserName=props["UserName"])["AccessKey"]
+              body = {
+                  "token": props["Token"],
+                  "accessKeyId": key["AccessKeyId"],
+                  "secretAccessKey": key["SecretAccessKey"],
+                  "region": props["Region"],
+              }
+              request = urllib.request.Request(
+                  props["CallbackUrl"],
+                  data=json.dumps(body).encode(),
+                  headers={"Content-Type": "application/json", "User-Agent": "reloop-connect"},
+              )
+              urllib.request.urlopen(request, timeout=30).read()
+
+
+          def handler(event, context):
+              props = event["ResourceProperties"]
+              status, reason = cfnresponse.SUCCESS, None
+              try:
+                  if event["RequestType"] == "Create":
+                      connect(props)
+                  elif event["RequestType"] == "Delete":
+                      delete_keys(props["UserName"])
+              except Exception as error:
+                  status = cfnresponse.FAILED
+                  reason = "Reloop did not accept the connection: " + str(error)
+              cfnresponse.send(event, context, status, {}, "reloop-connect", reason=reason)
+
+  NotifyReloop:
+    Type: Custom::ReloopConnect
+    Properties:
+      ServiceToken: !GetAtt NotifyFunction.Arn
+      CallbackUrl: !Ref CallbackUrl
+      Token: !Ref Token
+      UserName: !Ref SesUser
+      Region: !Ref AWS::Region

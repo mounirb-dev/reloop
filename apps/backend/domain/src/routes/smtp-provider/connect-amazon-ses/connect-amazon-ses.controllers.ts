@@ -13,7 +13,6 @@ import {
 	publishRelayDomainEvent,
 } from "@reloop/domain/lib/relay-domain";
 import { assertSmtpProviderQuota } from "@reloop/domain/lib/smtp-provider";
-import type { SmtpProviderAmazonSesBody } from "@reloop/domain/model/smtp-provider.model";
 import { and, eq } from "drizzle-orm";
 import { useLogger } from "evlog/elysia";
 import { encryptSmtpPassword } from "../create-smtp-provider/create-smtp-provider.controllers";
@@ -41,7 +40,14 @@ export async function connectAmazonSesController({
 }: {
 	organizationId: string;
 	userId: string;
-	body: SmtpProviderAmazonSesBody;
+	body: {
+		domains: string[];
+		region: string;
+		accessKeyId: string;
+		secretAccessKey: string;
+		cloudflareToken?: string;
+		enableReceiving: boolean;
+	};
 }) {
 	const log = useLogger();
 	const key = {

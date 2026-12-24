@@ -267,6 +267,13 @@ export const settingsNavigation: SettingsNavigationSection[] = [
 				shortcut: { label: "G Shift+W", keys: ["g shift+w", "g+shift+w"] },
 			},
 			{
+				label: "Email sending",
+				path: "/settings/email",
+				iconName: "mail-single",
+				requiresOrgAdmin: true,
+				shortcut: { label: "G Shift+E", keys: ["g shift+e", "g+shift+e"] },
+			},
+			{
 				label: "Connected Apps",
 				path: "/settings/connected-apps",
 				iconName: "plug-custom",

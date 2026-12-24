@@ -72,26 +72,7 @@ filtering.
 
 ## Sending through Amazon SES
 
-In the panel, **SMTP → Add → Amazon SES**. You need an IAM access key with this
-policy (and SES production access to mail unverified recipients):
-
-```json
-{
-  "Version": "2012-10-17",
-  "Statement": [
-    {
-      "Effect": "Allow",
-      "Action": [
-        "ses:CreateEmailIdentity",
-        "ses:GetEmailIdentity",
-        "ses:SendRawEmail"
-      ],
-      "Resource": "*"
-    }
-  ]
-}
-```
-
-With a Cloudflare token that can edit DNS, the DKIM and DMARC records are added
-for you. Neither the AWS secret key nor the token is stored; the derived SMTP
-password is stored encrypted.
+In the panel, **Settings → Email sending → Connect with AWS**: no keys to copy.
+The one-time server setup is in [`domain/aws/README.md`](../../domain/aws/README.md).
+AWS still has to grant production access before you can mail unverified
+recipients.

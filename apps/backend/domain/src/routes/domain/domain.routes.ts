@@ -8,6 +8,7 @@ import { listSendingIpsRoute } from "@reloop/domain/routes/domain/list-sending-i
 import { updateDomainRoute } from "@reloop/domain/routes/domain/update-domain/update-domain.route";
 import { verifyDNSRecordRoute } from "@reloop/domain/routes/domain/verify-dns/verify-dns.route";
 import { domainConnectRoutes } from "@reloop/domain/routes/domain-connect/domain-connect.routes";
+import { integrationRoutes } from "@reloop/domain/routes/integrations/integrations.routes";
 import { kumomtaRoutes } from "@reloop/domain/routes/kumomta/kumomta.routes";
 import { smtpProviderRoutes } from "@reloop/domain/routes/smtp-provider/smtp-provider.routes";
 import { Elysia } from "elysia";
@@ -19,6 +20,7 @@ export const domainRoutes = new Elysia({ prefix: "/v1", name: "DomainRoutes" })
 	.use(listDomainsRoute)
 	.use(listSendingIpsRoute)
 	.use(smtpProviderRoutes)
+	.use(integrationRoutes)
 	.use(getDomainNameserversRoute)
 	.use(verifyDNSRecordRoute)
 	.use(domainConnectRoutes)

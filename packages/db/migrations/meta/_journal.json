@@ -253,6 +253,13 @@
       "when": 1798060986449,
       "tag": "0035_mailbox_pgp_keys",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1798070490168,
+      "tag": "0036_cloud_connection",
+      "breakpoints": true
     }
   ]
 }

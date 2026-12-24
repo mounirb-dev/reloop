@@ -95,6 +95,7 @@ function useNavigationShortcuts(router: ReturnType<typeof useRouter>) {
 			W: "/settings/organization",
 			O: "/settings/organization",
 			A: "/settings/connected-apps",
+			E: "/settings/email",
 			P: "/settings/profile",
 			S: "/settings/security",
 			K: "/settings/shortcuts",

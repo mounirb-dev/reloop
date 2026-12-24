@@ -9,7 +9,6 @@ import {
 	apiErrorMessage,
 	useSaveSmtpProvider,
 } from "../own-smtp/use-smtp-providers";
-import { AmazonSesForm } from "./amazon-ses-form";
 import { AutocompleteInput } from "./autocomplete-input";
 import {
 	CancelLink,
@@ -31,8 +30,7 @@ export function AddSmtpPage() {
 	const router = useRouter();
 	const save = useSaveSmtpProvider();
 	// Cloudflare needs only a token: Reloop sends over its HTTPS API.
-	const [mode, setMode] = useState<"cloudflare" | "ses" | "smtp">("cloudflare");
-	const cloudflare = mode === "cloudflare";
+	const [cloudflare, setCloudflare] = useState(true);
 
 	const [domain, setDomain] = useState("");
 	const [host, setHost] = useState("");
@@ -148,47 +146,40 @@ export function AddSmtpPage() {
 				<div className="mx-auto w-full max-w-md px-6 py-12 lg:px-8">
 					<div className="pb-4">
 						<p className="mb-1 font-medium text-[11px] text-text-soft-400 uppercase tracking-wider">
-							{mode === "ses" ? "Guided setup" : "Step 1 of 2"}
+							Step 1 of 2
 						</p>
 						<h1 className="font-semibold text-title-h6 leading-8">
-							{mode === "ses"
-								? "Connect Amazon SES"
-								: cloudflare
-									? "Connect Cloudflare"
-									: "Connect to SMTP Server"}
+							{cloudflare ? "Connect Cloudflare" : "Connect to SMTP Server"}
 						</h1>
 						<p className="text-text-sub-600 text-xs">
-							{mode === "ses"
-								? "Add your domains to SES and send through it on port 587."
-								: cloudflare
-									? "Send through Cloudflare over HTTPS. No port 25, no SPF or DKIM to set up here."
-									: "Send through your own server. Next, we'll email you a test."}
+							{cloudflare
+								? "Send through Cloudflare over HTTPS. No port 25, no SPF or DKIM to set up here."
+								: "Send through your own server. Next, we'll email you a test."}
 						</p>
 					</div>
 
 					<fieldset
 						aria-label="Provider"
-						className="mt-2 grid grid-cols-3 gap-1 rounded-10 bg-bg-weak-50 p-1"
+						className="mt-2 grid grid-cols-2 gap-1 rounded-10 bg-bg-weak-50 p-1"
 					>
 						{[
-							{ value: "cloudflare" as const, label: "Cloudflare" },
-							{ value: "ses" as const, label: "Amazon SES" },
-							{ value: "smtp" as const, label: "Other SMTP" },
+							{ value: true, label: "Cloudflare" },
+							{ value: false, label: "Other SMTP" },
 						].map((option) => (
 							<button
 								key={option.label}
 								type="button"
-								aria-pressed={mode === option.value}
+								aria-pressed={cloudflare === option.value}
 								disabled={busy}
 								onClick={() => {
-									setMode(option.value);
+									setCloudflare(option.value);
 									setUsername("");
 									setPassword("");
 									setError(null);
 									setShowErrors(false);
 								}}
 								className={`rounded-8 py-1.5 font-medium text-label-sm transition-colors ${
-									mode === option.value
+									cloudflare === option.value
 										? "bg-bg-white-0 text-text-strong-950 shadow-regular-xs"
 										: "text-text-sub-600 hover:text-text-strong-950"
 								}`}
@@ -198,14 +189,7 @@ export function AddSmtpPage() {
 						))}
 					</fieldset>
 
-					{mode === "ses" ? <AmazonSesForm /> : null}
-
-					<form
-						onSubmit={onSubmit}
-						className={
-							mode === "ses" ? "hidden" : "mt-6 flex w-full flex-col gap-4"
-						}
-					>
+					<form onSubmit={onSubmit} className="mt-6 flex w-full flex-col gap-4">
 						<Field
 							id="smtp-domain"
 							label="Sending domain"
@@ -372,13 +356,7 @@ export function AddSmtpPage() {
 					</form>
 				</div>
 
-				<div
-					className={
-						mode === "ses"
-							? "hidden"
-							: "relative hidden overflow-hidden lg:block"
-					}
-				>
+				<div className="relative hidden overflow-hidden lg:block">
 					<TestEmailPreview
 						from={domainValid ? `hello@${cleanDomain}` : ""}
 						to=""

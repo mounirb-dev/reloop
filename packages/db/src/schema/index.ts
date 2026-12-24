@@ -15,6 +15,7 @@ export * from "./group";
 export * from "./inbox";
 export * from "./reputation";
 export * from "./sending-ip";
+export * from "./cloud-connection";
 export * from "./smtp-provider";
 export * from "./startup-application";
 export * from "./support";

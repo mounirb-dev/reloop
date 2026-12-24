@@ -85,29 +85,9 @@ export namespace SmtpProviderModel {
 		),
 	});
 
-	export const amazonSesBody = t.Object({
-		domains: t.Array(sendingDomain, { minItems: 1, maxItems: 20 }),
-		region: t.String({
-			pattern: "^[a-z]{2}(-[a-z]+)+-[0-9]$",
-			description: "AWS region, e.g. eu-west-1",
-		}),
-		accessKeyId: t.String({ minLength: 16, maxLength: 128 }),
-		secretAccessKey: t.String({
-			minLength: 16,
-			maxLength: 128,
-			description:
-				"Used to set up SES and derive the SMTP password. Not stored.",
-		}),
-		cloudflareToken: t.Optional(
-			t.String({
-				maxLength: 512,
-				description:
-					"Token with DNS edit access, to add the records. Not stored.",
-			}),
-		),
-		enableReceiving: t.Optional(
-			t.Boolean({ description: "Allow mailboxes on these domains" }),
-		),
+	export const amazonSesDomains = t.Array(sendingDomain, {
+		minItems: 1,
+		maxItems: 20,
 	});
 
 	export const amazonSesResponse = t.Object({
@@ -175,5 +155,3 @@ export namespace SmtpProviderModel {
 export type SmtpProviderCreateBody = typeof SmtpProviderModel.createBody.static;
 export type SmtpProviderUpdateBody = typeof SmtpProviderModel.updateBody.static;
 export type SmtpSendTestBody = typeof SmtpProviderModel.sendTestBody.static;
-export type SmtpProviderAmazonSesBody =
-	typeof SmtpProviderModel.amazonSesBody.static;

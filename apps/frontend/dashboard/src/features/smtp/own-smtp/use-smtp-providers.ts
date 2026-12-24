@@ -69,7 +69,7 @@ export function useSmtpProviders(enabled = true) {
 	});
 }
 
-function useInvalidate() {
+export function useInvalidate() {
 	const queryClient = useQueryClient();
 	return () =>
 		Promise.all([
@@ -158,40 +158,4 @@ export function explainSmtpError(error: string): string | null {
 		return "TLS failed. Use port 587 (or 2525) with STARTTLS.";
 	}
 	return null;
-}
-
-export type AmazonSesInput = {
-	domains: string[];
-	region: string;
-	accessKeyId: string;
-	secretAccessKey: string;
-	cloudflareToken?: string;
-	enableReceiving: boolean;
-};
-
-export type AmazonSesResult = {
-	providerId: string | null;
-	connectionError: string | null;
-	domains: {
-		domain: string;
-		status: string;
-		records: { name: string; value: string }[];
-		dnsPublished: boolean;
-		error: string | null;
-	}[];
-};
-
-export function useConnectAmazonSes() {
-	const invalidate = useInvalidate();
-	return useMutation({
-		mutationFn: async (input: AmazonSesInput) => {
-			const res = await axios.post<AmazonSesResult>(
-				`${BASE}/amazon-ses`,
-				input,
-				{ withCredentials: true },
-			);
-			return res.data;
-		},
-		onSuccess: () => invalidate(),
-	});
 }
